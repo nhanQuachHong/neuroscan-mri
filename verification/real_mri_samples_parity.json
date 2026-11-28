@@ -1,0 +1,241 @@
+{
+  "status": "passed",
+  "dataset": "BRISC 2025 official test split (split.csv)",
+  "num_real_mri_images_checked": 8,
+  "all_top1_match_colab_csv": true,
+  "max_probability_diff_cpu_vs_colab_t4_csv": 0.003804,
+  "samples": [
+    {
+      "sample_file": "glioma_1_clear_brisc2025_test_00243_gl_sa_t1.jpg",
+      "split_filepath": "brisc2025/classification_task/test/glioma/brisc2025_test_00243_gl_sa_t1.jpg",
+      "true_label": "glioma",
+      "case_type": "clear",
+      "models": {
+        "resnet50": {
+          "app_top1": "glioma",
+          "csv_top1": "glioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 39.06
+        },
+        "efficientnet_b0": {
+          "app_top1": "glioma",
+          "csv_top1": "glioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 143.93
+        },
+        "swin": {
+          "app_top1": "glioma",
+          "csv_top1": "glioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 40.7
+        }
+      }
+    },
+    {
+      "sample_file": "glioma_2_clear_brisc2025_test_00239_gl_sa_t1.jpg",
+      "split_filepath": "brisc2025/classification_task/test/glioma/brisc2025_test_00239_gl_sa_t1.jpg",
+      "true_label": "glioma",
+      "case_type": "clear",
+      "models": {
+        "resnet50": {
+          "app_top1": "glioma",
+          "csv_top1": "glioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 39.46
+        },
+        "efficientnet_b0": {
+          "app_top1": "glioma",
+          "csv_top1": "glioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 143.06
+        },
+        "swin": {
+          "app_top1": "glioma",
+          "csv_top1": "glioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 35.78
+        }
+      }
+    },
+    {
+      "sample_file": "meningioma_1_clear_brisc2025_test_00556_me_sa_t1.jpg",
+      "split_filepath": "brisc2025/classification_task/test/meningioma/brisc2025_test_00556_me_sa_t1.jpg",
+      "true_label": "meningioma",
+      "case_type": "clear",
+      "models": {
+        "resnet50": {
+          "app_top1": "meningioma",
+          "csv_top1": "meningioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 30.32
+        },
+        "efficientnet_b0": {
+          "app_top1": "meningioma",
+          "csv_top1": "meningioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 137.75
+        },
+        "swin": {
+          "app_top1": "meningioma",
+          "csv_top1": "meningioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 35.55
+        }
+      }
+    },
+    {
+      "sample_file": "meningioma_2_swin_wins_vs_resnet_brisc2025_test_00487_me_sa_t1.jpg",
+      "split_filepath": "brisc2025/classification_task/test/meningioma/brisc2025_test_00487_me_sa_t1.jpg",
+      "true_label": "meningioma",
+      "case_type": "swin_wins_vs_resnet",
+      "models": {
+        "resnet50": {
+          "app_top1": "no_tumor",
+          "csv_top1": "no_tumor",
+          "top1_prob": 0.866417,
+          "max_diff_vs_colab_csv": 0.003804,
+          "inference_ms_cpu": 26.65
+        },
+        "efficientnet_b0": {
+          "app_top1": "meningioma",
+          "csv_top1": "meningioma",
+          "top1_prob": 0.925528,
+          "max_diff_vs_colab_csv": 0.003751,
+          "inference_ms_cpu": 142.31
+        },
+        "swin": {
+          "app_top1": "meningioma",
+          "csv_top1": "meningioma",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 35.86
+        }
+      }
+    },
+    {
+      "sample_file": "no_tumor_1_clear_brisc2025_test_00700_no_sa_t1.jpg",
+      "split_filepath": "brisc2025/classification_task/test/no_tumor/brisc2025_test_00700_no_sa_t1.jpg",
+      "true_label": "no_tumor",
+      "case_type": "clear",
+      "models": {
+        "resnet50": {
+          "app_top1": "no_tumor",
+          "csv_top1": "no_tumor",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 28.7
+        },
+        "efficientnet_b0": {
+          "app_top1": "no_tumor",
+          "csv_top1": "no_tumor",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 130.88
+        },
+        "swin": {
+          "app_top1": "no_tumor",
+          "csv_top1": "no_tumor",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 35.42
+        }
+      }
+    },
+    {
+      "sample_file": "no_tumor_2_clear_brisc2025_test_00699_no_sa_t1.jpg",
+      "split_filepath": "brisc2025/classification_task/test/no_tumor/brisc2025_test_00699_no_sa_t1.jpg",
+      "true_label": "no_tumor",
+      "case_type": "clear",
+      "models": {
+        "resnet50": {
+          "app_top1": "no_tumor",
+          "csv_top1": "no_tumor",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 28.64
+        },
+        "efficientnet_b0": {
+          "app_top1": "no_tumor",
+          "csv_top1": "no_tumor",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 138.51
+        },
+        "swin": {
+          "app_top1": "no_tumor",
+          "csv_top1": "no_tumor",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 35.65
+        }
+      }
+    },
+    {
+      "sample_file": "pituitary_1_clear_brisc2025_test_01000_pi_sa_t1.jpg",
+      "split_filepath": "brisc2025/classification_task/test/pituitary/brisc2025_test_01000_pi_sa_t1.jpg",
+      "true_label": "pituitary",
+      "case_type": "clear",
+      "models": {
+        "resnet50": {
+          "app_top1": "pituitary",
+          "csv_top1": "pituitary",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 28.94
+        },
+        "efficientnet_b0": {
+          "app_top1": "pituitary",
+          "csv_top1": "pituitary",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 138.3
+        },
+        "swin": {
+          "app_top1": "pituitary",
+          "csv_top1": "pituitary",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 35.66
+        }
+      }
+    },
+    {
+      "sample_file": "pituitary_2_clear_brisc2025_test_00997_pi_sa_t1.jpg",
+      "split_filepath": "brisc2025/classification_task/test/pituitary/brisc2025_test_00997_pi_sa_t1.jpg",
+      "true_label": "pituitary",
+      "case_type": "clear",
+      "models": {
+        "resnet50": {
+          "app_top1": "pituitary",
+          "csv_top1": "pituitary",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 26.81
+        },
+        "efficientnet_b0": {
+          "app_top1": "pituitary",
+          "csv_top1": "pituitary",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 139.53
+        },
+        "swin": {
+          "app_top1": "pituitary",
+          "csv_top1": "pituitary",
+          "top1_prob": 1.0,
+          "max_diff_vs_colab_csv": 0.0,
+          "inference_ms_cpu": 36.07
+        }
+      }
+    }
+  ]
+}

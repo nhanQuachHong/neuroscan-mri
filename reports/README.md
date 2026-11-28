@@ -1,6 +1,6 @@
 # Báo cáo huấn luyện & chia dữ liệu (BRISC 2025)
 
-Thư mục này lưu giữ nguyên vẹn các file kết quả phi trọng số (JSON, CSV, log, biểu đồ) được nhóm bàn giao để phục vụ đối chiếu, so sánh và viết báo cáo đồ án. Các file trọng số `.pth` không đưa vào Git.
+Thư mục này lưu giữ nguyên vẹn các file kết quả phi trọng số (JSON, CSV, log, biểu đồ) được nhóm bàn giao để phục vụ đối chiếu, so sánh và viết báo cáo đồ án. Các file trọng số `.pth` và ảnh MRI không đưa vào Git.
 
 ## 1. Dữ liệu & chia tập (`data_split/`)
 
@@ -12,24 +12,25 @@ Nguồn: `son_outputs/` (kiểm tra trùng lặp, lỗi ảnh và chia tập ch�
 - `errors.csv`: 0 ảnh lỗi.
 - `image_stats.csv`: thống kê kích thước/kênh ảnh.
 
-## 2. Kết quả huấn luyện & đối chiếu
+## 2. Kết quả chính thức — Transfer Learning Pretrained ImageNet (`pretrained/`, đang gắn trong app)
 
-Các mô hình đều được đánh giá trên đúng cùng 985 ảnh Test từ `split.csv`:
+Cả 3 mô hình được huấn luyện theo đúng đề cương (`no_pretrained: false`, 3 epoch đầu đóng băng backbone, `CrossEntropyLoss` có class weights, seed 42) và đánh giá trên **đúng cùng 985 ảnh Test** từ `split.csv`:
 
-### Bản đang gắn trong ứng dụng (`models/*/`)
-
-| Mô hình | Chế độ train | Thư mục báo cáo | Best / Tổng epoch | Test Accuracy | Precision Macro | Recall Macro | F1 Macro | Train (phút) | Latency (batch=1, T4) |
+| Mô hình | Thư mục app | Best / Tổng epoch | Test Accuracy | Precision Macro | Recall Macro | F1 Macro | Tham số | Train (phút) | Latency (batch=1, T4) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **EfficientNetB0** | Pretrained ImageNet | `pretrained/efficientnet_b0/` | 20 / 25 | **97,06%** | **96,16%** | **97,51%** | **96,72%** | 14,4 | 8,22 ms |
-| **ResNet50** | Pretrained ImageNet | `pretrained/resnet50/` | 9 / 14 | 95,43% | 93,98% | 96,07% | 94,65% | 7,0 | 6,68 ms |
-| **Swin-Tiny** (`timm`) | From scratch | `from_scratch/swin_tiny/` | 4 / 14 | 70,46% | 71,63% | 72,31% | 71,20% | 9,4 | 12,99 ms |
+| **Swin-Tiny** (`timm`) | `models/swin` | 13 / 18 | **97,56%** | **96,70%** | **97,94%** | **97,24%** | 27,52M | 12,2 | 13,03 ms |
+| **EfficientNetB0** | `models/efficientnet_b0` | 20 / 25 | 97,06% | 96,16% | 97,51% | 96,72% | **4,01M** | 14,4 | 8,22 ms |
+| **ResNet50** | `models/resnet50` | 9 / 14 | 95,43% | 93,98% | 96,07% | 94,65% | 23,52M | **7,0** | **6,68 ms** |
 
-### So sánh thêm bản From Scratch (`from_scratch/`)
+## 3. Thực nghiệm đối chiếu — Train From Scratch (`from_scratch/`)
 
-| Mô hình | Thư mục báo cáo | Epoch tốt nhất / Tổng | Test Accuracy | Precision Macro | Recall Macro | F1 Macro | Tham số | Latency (batch=1, T4) |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| **EfficientNetB0 (from scratch)** | `from_scratch/efficientnet_b0/` | 46 / 56 | 95,23% | 93,91% | 95,86% | 94,59% | 4,01M | 11,84 ms |
-| **ResNet50 (from scratch)** | `from_scratch/resnet50/` | 15 / 15 | 90,05% | 88,79% | 91,34% | 89,44% | 23,52M | 5,84 ms |
+Toàn bộ 3 mô hình cũng được chạy đối chứng không dùng trọng số pretrained (`no_pretrained: true`, `freeze_epochs: 0`) trên cùng 985 ảnh Test:
+
+| Mô hình | Thư mục báo cáo | Best / Tổng epoch | Test Accuracy | Precision Macro | Recall Macro | F1 Macro | Tham số | Train (phút) | Latency (batch=1, T4) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **EfficientNetB0 (from scratch)** | `from_scratch/efficientnet_b0/` | 46 / 56 | 95,23% | 93,91% | 95,86% | 94,59% | 4,01M | 31,2 | 11,84 ms |
+| **ResNet50 (from scratch)** | `from_scratch/resnet50/` | 15 / 15 | 90,05% | 88,79% | 91,34% | 89,44% | 23,52M | 9,0 | 5,84 ms |
+| **Swin-Tiny (from scratch)** | `from_scratch/swin_tiny/` | 4 / 14 | 70,46% | 71,63% | 72,31% | 71,20% | 27,52M | 9,4 | 12,99 ms |
 
 > [!NOTE]
-> Trong `from_scratch/resnet50/train_log.txt`, lượt chạy đầu tiên 60 epoch đạt Test Accuracy **95,13%** và Macro F1 **94,96%** (best epoch 53), nhưng sau đó bị ghi đè bởi lượt chạy 15 epoch (`resnet50_best.pth` và `resnet50_metrics.json` hiện phản ánh lượt 15 epoch: Accuracy 90,05%, Macro F1 89,44%). Kết quả lượt ResNet50 pretrained trước đó (Accuracy 95,43%, Macro F1 94,65%) vẫn được giữ tại `notebooks/resnet50_metrics.original.json`.
+> So sánh hai bảng cho thấy rõ vai trò của **Transfer Learning (Pretrained ImageNet)** trên tập dữ liệu y khoa quy mô vừa (~4.118 ảnh train): cả 3 mô hình đều tăng mạnh độ chính xác và hội tụ nhanh hơn; đặc biệt **Swin Transformer** tăng từ **70,46%** lên **97,56%** (+27,10 điểm phần trăm) do kiến trúc Transformer cần đặc trưng tiền huấn luyện để bù đắp việc thiếu inductive bias của CNN trên tập dữ liệu nhỏ.

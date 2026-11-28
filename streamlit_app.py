@@ -19,8 +19,9 @@ REPORTS = ROOT / "reports"
 HISTORY_MAP = {
     "resnet50": REPORTS / "pretrained/resnet50/resnet50_history.json",
     "efficientnet_b0": REPORTS / "pretrained/efficientnet_b0/efficientnet_b0_history.json",
-    "swin": REPORTS / "from_scratch/swin_tiny/swin_tiny_history.json",
+    "swin": REPORTS / "pretrained/swin_tiny/swin_tiny_history.json",
 }
+LOCAL_SAMPLES_DIR = ROOT / "data/demo_samples"
 
 st.set_page_config(page_title="NeuroScan · MRI Research Studio", layout="wide")
 st.title("NeuroScan · Phân loại ảnh MRI não (BRISC 2025)")
@@ -161,8 +162,23 @@ with tab_predict:
     with left:
         st.subheader("Bước 1 · Tải ảnh MRI & tiền xử lý")
         upload = st.file_uploader("Chọn ảnh MRI não (JPG, PNG · tối đa 10 MB)", type=["jpg", "jpeg", "png"])
+        local_samples = sorted(
+            p for p in LOCAL_SAMPLES_DIR.glob("*") if p.suffix.lower() in (".jpg", ".jpeg", ".png")
+        ) if LOCAL_SAMPLES_DIR.is_dir() else []
+        sample_choice = None
+        if mode == REAL and upload is None and local_samples:
+            sample_choice = st.selectbox(
+                "Hoặc chọn nhanh ảnh MRI mẫu (tập Test BRISC 2025, lưu cục bộ)",
+                [None, *local_samples],
+                format_func=lambda p: "— Chọn ảnh mẫu để demo nhanh —" if p is None else p.name,
+            )
         use_sample = st.checkbox("Dùng hình mô phỏng") if mode == DEMO and upload is None else False
-        payload = upload.getvalue() if upload is not None else sample_bytes() if use_sample else None
+        payload = (
+            upload.getvalue() if upload is not None
+            else sample_choice.read_bytes() if sample_choice is not None
+            else sample_bytes() if use_sample
+            else None
+        )
         selected_model = st.selectbox("Chọn mô hình phân loại", available, format_func=lookup.get,
                                       disabled=not available)
         img = None

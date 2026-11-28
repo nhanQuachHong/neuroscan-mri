@@ -1,0 +1,112 @@
+{
+  "model": "swin_tiny",
+  "accuracy": 0.9756345177664975,
+  "precision_macro": 0.9669654481599342,
+  "recall_macro": 0.9793842596327069,
+  "f1_macro": 0.9723516774204899,
+  "f1_weighted": 0.9757661711253038,
+  "per_class": {
+    "glioma": {
+      "precision": 0.9766536964980544,
+      "recall": 0.9920948616600791,
+      "f1-score": 0.984313725490196,
+      "support": 253.0
+    },
+    "meningioma": {
+      "precision": 0.989247311827957,
+      "recall": 0.9387755102040817,
+      "f1-score": 0.9633507853403142,
+      "support": 294.0
+    },
+    "no_tumor": {
+      "precision": 0.9019607843137255,
+      "recall": 1.0,
+      "f1-score": 0.9484536082474226,
+      "support": 138.0
+    },
+    "pituitary": {
+      "precision": 1.0,
+      "recall": 0.9866666666666667,
+      "f1-score": 0.9932885906040269,
+      "support": 300.0
+    },
+    "accuracy": 0.9756345177664975,
+    "macro avg": {
+      "precision": 0.9669654481599342,
+      "recall": 0.9793842596327069,
+      "f1-score": 0.9723516774204899,
+      "support": 985.0
+    },
+    "weighted avg": {
+      "precision": 0.9770585615499708,
+      "recall": 0.9756345177664975,
+      "f1-score": 0.9757661711253038,
+      "support": 985.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      251,
+      2,
+      0,
+      0
+    ],
+    [
+      3,
+      276,
+      15,
+      0
+    ],
+    [
+      0,
+      0,
+      138,
+      0
+    ],
+    [
+      3,
+      1,
+      0,
+      296
+    ]
+  ],
+  "classes": [
+    "glioma",
+    "meningioma",
+    "no_tumor",
+    "pituitary"
+  ],
+  "train_time_sec": 729.0,
+  "epochs_run": 18,
+  "best_epoch": 13,
+  "best_val_macro_f1": 0.9944252440237552,
+  "test_time_sec": 6.79,
+  "inference_ms_per_image_batched": 6.895,
+  "inference_ms_per_image_single": 13.029,
+  "num_params_million": 27.52,
+  "device": "Tesla T4",
+  "config": {
+    "model": "swin_tiny",
+    "split_csv": "/content/drive/MyDrive/son_outputs/split.csv",
+    "data_root": "/kaggle/input/brisc2025",
+    "out_dir": "/content/drive/MyDrive/mri_project-20261120T054535Z-1-001/mri_project/outputs",
+    "epochs": 30,
+    "batch_size": 32,
+    "patience": 5,
+    "freeze_epochs": 3,
+    "head_lr": 0.001,
+    "optimizer": "adamw",
+    "lr": 0.0001,
+    "weight_decay": 0.05,
+    "scheduler": "cosine",
+    "warmup_epochs": 2,
+    "class_weights": "auto",
+    "label_smoothing": 0.0,
+    "grad_clip": 1.0,
+    "num_workers": 2,
+    "seed": 42,
+    "no_amp": false,
+    "no_pretrained": false,
+    "max_batches": 0
+  }
+}

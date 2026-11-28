@@ -1,0 +1,35 @@
+===== swin_tiny | device=cuda | AMP=True =====
+Cấu hình: {'model': 'swin_tiny', 'split_csv': '/content/drive/MyDrive/son_outputs/split.csv', 'data_root': '/kaggle/input/brisc2025', 'out_dir': '/content/drive/MyDrive/mri_project-20261120T054535Z-1-001/mri_project/outputs', 'epochs': 30, 'batch_size': 32, 'patience': 5, 'freeze_epochs': 3, 'head_lr': 0.001, 'optimizer': 'adamw', 'lr': 0.0001, 'weight_decay': 0.05, 'scheduler': 'cosine', 'warmup_epochs': 2, 'class_weights': 'auto', 'label_smoothing': 0.0, 'grad_clip': 1.0, 'num_workers': 2, 'seed': 42, 'no_amp': False, 'no_pretrained': False, 'max_batches': 0}
+Số ảnh: train=4118, val=727, test=985
+Class Weight: {'glioma': 1.059156, 'meningioma': 0.999515, 'no_tumor': 1.146437, 'pituitary': 0.845238}
+Số tham số: 27.52M
+-- Giai đoạn 'head': lr=0.001, tham số được train=0.00M
+Epoch   1/30 [head] lr=1.00e-03 | train loss 0.6446 acc 0.7739 | val loss 0.3982 acc 0.8735 F1 0.8742 | 33s *
+Epoch   2/30 [head] lr=1.00e-03 | train loss 0.3732 acc 0.8686 | val loss 0.3343 acc 0.8831 F1 0.8857 | 32s *
+Epoch   3/30 [head] lr=1.00e-03 | train loss 0.3320 acc 0.8817 | val loss 0.2914 acc 0.9051 F1 0.9043 | 34s *
+-- Giai đoạn 'full': lr=0.0001, tham số được train=27.52M
+Epoch   4/30 [full] lr=5.00e-05 | train loss 0.2320 acc 0.9174 | val loss 0.1251 acc 0.9560 F1 0.9560 | 40s *
+Epoch   5/30 [full] lr=1.00e-04 | train loss 0.1297 acc 0.9590 | val loss 0.1498 acc 0.9587 F1 0.9589 | 42s *
+Epoch   6/30 [full] lr=1.00e-04 | train loss 0.1187 acc 0.9599 | val loss 0.0799 acc 0.9780 F1 0.9774 | 43s *
+Epoch   7/30 [full] lr=9.96e-05 | train loss 0.0943 acc 0.9760 | val loss 0.0660 acc 0.9835 F1 0.9835 | 43s *
+Epoch   8/30 [full] lr=9.84e-05 | train loss 0.0760 acc 0.9796 | val loss 0.0922 acc 0.9794 F1 0.9795 | 42s 
+Epoch   9/30 [full] lr=9.65e-05 | train loss 0.0455 acc 0.9857 | val loss 0.0843 acc 0.9807 F1 0.9808 | 42s 
+Epoch  10/30 [full] lr=9.39e-05 | train loss 0.0390 acc 0.9891 | val loss 0.0543 acc 0.9890 F1 0.9889 | 43s *
+Epoch  11/30 [full] lr=9.05e-05 | train loss 0.0346 acc 0.9903 | val loss 0.0816 acc 0.9876 F1 0.9870 | 45s 
+Epoch  12/30 [full] lr=8.66e-05 | train loss 0.0348 acc 0.9896 | val loss 0.0514 acc 0.9890 F1 0.9894 | 41s *
+Epoch  13/30 [full] lr=8.21e-05 | train loss 0.0237 acc 0.9922 | val loss 0.0297 acc 0.9945 F1 0.9944 | 44s *
+Epoch  14/30 [full] lr=7.70e-05 | train loss 0.0266 acc 0.9939 | val loss 0.0589 acc 0.9890 F1 0.9891 | 43s 
+Epoch  15/30 [full] lr=7.16e-05 | train loss 0.0207 acc 0.9939 | val loss 0.0484 acc 0.9876 F1 0.9876 | 40s 
+Epoch  16/30 [full] lr=6.58e-05 | train loss 0.0283 acc 0.9932 | val loss 0.0949 acc 0.9849 F1 0.9849 | 40s 
+Epoch  17/30 [full] lr=5.98e-05 | train loss 0.0201 acc 0.9956 | val loss 0.0842 acc 0.9835 F1 0.9833 | 40s 
+Epoch  18/30 [full] lr=5.36e-05 | train loss 0.0108 acc 0.9966 | val loss 0.0623 acc 0.9931 F1 0.9930 | 39s 
+Early stopping: Val Macro F1 không tăng sau 5 epoch
+Tổng thời gian huấn luyện: 12.2 phút | epoch tốt nhất: 13 (Val Macro F1 = 0.9944)
+TEST | acc 0.9756 | precision 0.9670 | recall 0.9794 | macro F1 0.9724
+Thời gian dự đoán: 13.03 ms/ảnh (batch=1)
+Confusion Matrix (hàng = thật, cột = dự đoán, thứ tự glioma, meningioma, no_tumor, pituitary):
+     251     2     0     0
+       3   276    15     0
+       0     0   138     0
+       3     1     0   296
+Đã lưu kết quả vào /content/drive/MyDrive/mri_project-20261120T054535Z-1-001/mri_project/outputs/swin_tiny

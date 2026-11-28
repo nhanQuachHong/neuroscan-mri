@@ -48,14 +48,15 @@ và hoàn tất thiết lập nhánh bằng tay; không xóa `.git` để chạy
 
 Xem [reports/README.md](reports/README.md) và [notebooks/README.md](notebooks/README.md).
 Tập chia chính thức (`split.csv` gồm 4.118 train / 727 val / 985 test) và các bảng kiểm tra dữ liệu
-được lưu tại `reports/data_split/`. Kết quả huấn luyện from scratch của cả 3 mô hình trên đúng cùng
-985 ảnh test được lưu tại `reports/from_scratch/` và ánh xạ vào `models/<id>/metrics.json`:
+được lưu tại `reports/data_split/`. Kết quả **Transfer Learning (Pretrained ImageNet)** chính thức
+của cả 3 mô hình trên đúng cùng 985 ảnh test được lưu tại `reports/pretrained/` và ánh xạ vào
+`models/<id>/metrics.json` (bản đối chiếu train từ đầu lưu tại `reports/from_scratch/`):
 
 | Mô hình | Chế độ train | Thư mục | Accuracy | Precision Macro | Recall Macro | F1 Macro |
 | --- | --- | --- | --- | --- | --- | --- |
-| **EfficientNetB0** | Pretrained ImageNet | `models/efficientnet_b0` | **97,06%** | **96,16%** | **97,51%** | **96,72%** |
+| **Swin Transformer (`swin_tiny`)** | Pretrained ImageNet | `models/swin` | **97,56%** | **96,70%** | **97,94%** | **97,24%** |
+| **EfficientNetB0** | Pretrained ImageNet | `models/efficientnet_b0` | 97,06% | 96,16% | 97,51% | 96,72% |
 | **ResNet50** | Pretrained ImageNet | `models/resnet50` | 95,43% | 93,98% | 96,07% | 94,65% |
-| **Swin Transformer (`swin_tiny`)** | From scratch | `models/swin` | 70,46% | 71,63% | 72,31% | 71,20% |
 
 Mã gốc trong `mri_pipeline_phan2_Tri.zip` nằm tại `training/mri_pipeline/`. Các file trọng số
 `models/*/model.pth` được cài cục bộ trên máy và không đưa vào Git. Kết quả lượt ResNet50 pretrained

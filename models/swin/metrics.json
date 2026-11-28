@@ -1,12 +1,12 @@
 {
   "test_set_id": "BRISC 2025 · split.csv (985 ảnh)",
-  "training_mode": "from_scratch",
+  "training_mode": "pretrained",
   "device": "Tesla T4",
-  "epochs_run": 14,
-  "best_epoch": 4,
-  "train_time_sec": 561.6,
-  "inference_ms_per_image_single": 12.99,
-  "inference_ms_per_image_batched": 5.103,
+  "epochs_run": 18,
+  "best_epoch": 13,
+  "train_time_sec": 729.0,
+  "inference_ms_per_image_single": 13.029,
+  "inference_ms_per_image_batched": 6.895,
   "num_params_million": 27.52,
   "labels": [
     "Glioma",
@@ -16,28 +16,28 @@
   ],
   "confusion_matrix": [
     [
-      156,
-      71,
+      251,
+      2,
+      0,
+      0
+    ],
+    [
+      3,
+      276,
+      15,
+      0
+    ],
+    [
+      0,
+      0,
+      138,
+      0
+    ],
+    [
+      3,
       1,
-      25
-    ],
-    [
-      17,
-      191,
-      56,
-      30
-    ],
-    [
-      3,
-      14,
-      120,
-      1
-    ],
-    [
-      14,
-      56,
-      3,
-      227
+      0,
+      296
     ]
   ]
 }

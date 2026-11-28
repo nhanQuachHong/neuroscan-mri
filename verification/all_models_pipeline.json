@@ -78,9 +78,9 @@
       "model_id": "swin",
       "architecture": "swin_tiny",
       "status": "passed",
-      "epoch": 4,
-      "val_macro_f1": 0.7151913874533976,
-      "checkpoint_sha256": "055a2721cc40d3a5f325cfdbda2ccea81343ef7d579ed6819e1b74fc029c58a9",
+      "epoch": 13,
+      "val_macro_f1": 0.9944252440237552,
+      "checkpoint_sha256": "e79a3ecb9cf18dca1cfeaba59d48062f42f53876631678974e8336c1ab7c8a14",
       "classes": [
         "glioma",
         "meningioma",
@@ -91,22 +91,22 @@
         {
           "input": "rgb_png",
           "max_tensor_difference": 7.152557373046875e-07,
-          "max_probability_difference": 3.1353553198165685e-08
+          "max_probability_difference": 6.058684010046278e-08
         },
         {
           "input": "grayscale_png",
           "max_tensor_difference": 7.152557373046875e-07,
-          "max_probability_difference": 7.358249065614331e-08
+          "max_probability_difference": 6.164653265638975e-08
         },
         {
           "input": "rgb_jpeg",
           "max_tensor_difference": 7.152557373046875e-07,
-          "max_probability_difference": 5.577058259653711e-08
+          "max_probability_difference": 2.7752294906591146e-09
         },
         {
           "input": "exif_rotated_jpeg",
           "max_tensor_difference": 7.152557373046875e-07,
-          "max_probability_difference": 5.577058259653711e-08
+          "max_probability_difference": 2.7752294906591146e-09
         }
       ]
     }
