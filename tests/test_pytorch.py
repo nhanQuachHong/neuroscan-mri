@@ -11,8 +11,7 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-import app
-import server
+from src import app, server
 
 
 async def post_image(path, payload):
@@ -65,7 +64,7 @@ class PyTorchApiTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
-        from torch_backend import load_model
+        from src.torch_backend import load_model
         load_model.cache_clear()
         cls.tmp.cleanup()
         cls.torch.set_num_threads(cls.old_threads)
@@ -110,7 +109,7 @@ class PyTorchApiTest(unittest.TestCase):
             self.skipTest("Requires timm from requirements-pytorch.txt")
         import timm
         from torchvision import models, transforms
-        from torch_backend import load_model
+        from src.torch_backend import load_model
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

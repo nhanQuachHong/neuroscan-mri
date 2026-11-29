@@ -11,7 +11,8 @@ import sys
 import time
 from urllib.parse import urlsplit
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
+WEB = Path(__file__).resolve().parent / "web"
 MODELS = ROOT / "models"
 LABELS = ("Glioma", "Meningioma", "Pituitary Tumor", "No Tumor")
 MAX_BYTES = 10 * 1024 * 1024
@@ -80,7 +81,7 @@ def registry():
     if not MODELS.is_dir():
         return result
     for folder in sorted(MODELS.iterdir()):
-        if not folder.is_dir() or not re.fullmatch(r"[a-zA-Z0-9_-]+", folder.name):
+        if not folder.is_dir() or folder.name == "templates" or not re.fullmatch(r"[a-zA-Z0-9_-]+", folder.name):
             continue
         item = {"id": folder.name, "name": folder.name, "ready": False}
         try:
@@ -135,7 +136,7 @@ def predict(folder, payload):
     arr = preprocess(payload, c)
     started = time.perf_counter()
     if c.get("architecture"):
-        from torch_backend import load_model, infer
+        from src.torch_backend import load_model, infer
         model = folder / "model.pth"
         network = load_model(str(model), model.stat().st_mtime_ns, c["architecture"])
         started = time.perf_counter()
@@ -222,7 +223,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/integration.js"):
             file = "index.html" if path == "/" else "integration.js"
             mime = "text/html" if path == "/" else "text/javascript"
-            return self.respond(200, (ROOT / "web" / file).read_bytes(), mime + "; charset=utf-8")
+            return self.respond(200, (WEB / file).read_bytes(), mime + "; charset=utf-8")
         if path == "/api/models":
             return self.respond(200, {"models": registry()})
         match = re.fullmatch(r"/api/metrics/([a-zA-Z0-9_-]+)", path)

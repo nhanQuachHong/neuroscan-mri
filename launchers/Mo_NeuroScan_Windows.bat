@@ -1,7 +1,7 @@
 @echo off
 setlocal
 chcp 65001 >nul
-cd /d "%~dp0"
+cd /d "%~dp0.."
 
 if not exist ".venv312\Scripts\python.exe" (
     where py >nul 2>&1
@@ -21,8 +21,8 @@ set "PY=.venv312\Scripts\python.exe"
 
 "%PY%" -c "import fastapi, uvicorn, numpy, PIL" >nul 2>&1
 if errorlevel 1 (
-    echo Dang cai thu vien giao dien FastAPI...
-    "%PY%" -m pip install -r requirements-web.txt
+    echo Dang cai thu vien tu requirements.txt...
+    "%PY%" -m pip install -r requirements.txt
     if errorlevel 1 (
         pause
         exit /b 1
@@ -53,23 +53,23 @@ if "%HAS_PTH%"=="1" (
     "%PY%" -c "import torch, torchvision, timm" >nul 2>&1
     if errorlevel 1 (
         echo Dang cai thu vien PyTorch va timm...
-        "%PY%" -m pip install -r requirements-pytorch.txt
+        "%PY%" -m pip install -r requirements.txt
         if errorlevel 1 (
             pause
             exit /b 1
         )
     )
-    "%PY%" app.py --verify-ready
+    "%PY%" -m src.app --verify-ready
     if errorlevel 1 (
         pause
         exit /b 1
     )
 ) else (
     echo Chua co file .pth. Giao dien se mo o che do Minh hoa.
-    echo Dat resnet50_best.pth, efficientnet_b0_best.pth, swin_tiny_best.pth canh file nay de bat mo hinh that.
+    echo Dat resnet50_best.pth, efficientnet_b0_best.pth, swin_tiny_best.pth vao thu muc goc du an de bat mo hinh that.
 )
 
 echo.
 echo Khi thay Uvicorn running, mo trinh duyet tai http://127.0.0.1:8002
-"%PY%" -m uvicorn server:api --host 127.0.0.1 --port 8002
+"%PY%" -m uvicorn src.server:api --host 127.0.0.1 --port 8002
 pause

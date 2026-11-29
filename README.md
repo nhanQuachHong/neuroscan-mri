@@ -63,14 +63,14 @@ Cả 3 mô hình đều sử dụng trọng số pretrained ImageNet (đóng bă
 
 ## Tính năng ứng dụng
 
-Dự án cung cấp hai giao diện chạy trên cùng lõi suy luận PyTorch/ONNX ([app.py](app.py), [torch_backend.py](torch_backend.py)):
+Dự án cung cấp hai giao diện chạy trên cùng lõi suy luận PyTorch/ONNX ([src/app.py](src/app.py), [src/torch_backend.py](src/torch_backend.py)):
 
 1. **Ứng dụng Streamlit** (`streamlit_app.py`) — gồm 4 tab trực quan:
    - **Phân tích & Dự đoán:** tải ảnh MRI (JPG/PNG tối đa 10 MB), xem ảnh gốc và ảnh sau tiền xử lý 224×224, hiển thị lớp dự đoán, độ tin cậy (%), thời gian dự đoán (ms), **Top-3** xác suất và xuất kết quả JSON.
    - **So sánh 3 mô hình:** chạy đồng thời ResNet50, EfficientNetB0 và Swin Transformer trên cùng một ảnh kèm bảng đối chiếu và biểu đồ cột xác suất 4 lớp.
    - **Đánh giá & Hiệu quả tính toán:** bảng & biểu đồ so sánh Accuracy, Precision/Recall/F1 Macro, thời gian train, tốc độ dự đoán, số tham số; **Heatmap Confusion Matrix** (số lượng + % theo hàng); chỉ số từng lớp và **Learning Curves** theo epoch.
    - **Dữ liệu & Quy trình:** thống kê làm sạch BRISC 2025 và biểu đồ phân bố 4 lớp.
-2. **NeuroScan Web Studio + FastAPI** (`server.py`, `web/`) — giao diện web độc lập kèm REST API (Swagger UI tại `/docs`):
+2. **NeuroScan Web Studio + FastAPI** (`src/server.py`, `src/web/`) — giao diện web độc lập kèm REST API (Swagger UI tại `/docs`):
 
 | Endpoint | Phương thức | Mô tả |
 | --- | :---: | --- |
@@ -87,25 +87,17 @@ Dự án cung cấp hai giao diện chạy trên cùng lõi suy luận PyTorch/O
 
 ```text
 neuroscan-mri/
-├── streamlit_app.py           # Ứng dụng Streamlit (4 tab: Dự đoán, So sánh, Đánh giá, Dữ liệu)
-├── server.py                  # Dịch vụ FastAPI phục vụ NeuroScan Web Studio & REST API
-├── app.py                     # Lõi cấu hình, tiền xử lý, suy luận ONNX/PyTorch và tính chỉ số
-├── torch_backend.py           # Bộ nạp checkpoint PyTorch (torchvision & timm swin_tiny)
-├── web/                       # Giao diện NeuroScan Web Studio (HTML/CSS/JS)
-├── models/                    # Cấu hình & metrics của 3 mô hình (trọng số .pth cài cục bộ)
-│   ├── resnet50/              # model_config.json, metrics.json, [model.pth]
-│   ├── efficientnet_b0/       # model_config.json, metrics.json, [model.pth]
-│   └── swin/                  # model_config.json, metrics.json, [model.pth]
-├── training/mri_pipeline/     # Mã nguồn tiền xử lý và khung huấn luyện chung
-├── reports/                   # Kết quả đánh giá (pretrained/, from_scratch/, data_split/)
-├── notebooks/                 # Notebook Colab huấn luyện (đã làm sạch output)
+├── launchers/                 # Trình khởi chạy nhanh macOS (.command) & Windows (.bat)
+├── models/                    # Cấu hình, metrics & templates/ cho 3 mô hình (.pth cài cục bộ)
+├── reports/                   # Kết quả đánh giá (pretrained/, from_scratch/, data_split/, verification/)
 ├── scripts/                   # Công cụ đối chiếu parity kỹ thuật (verify_pipeline.py)
-├── verification/              # Báo cáo đối chiếu pipeline trên fixture & ảnh Test thật
+├── src/                       # Backend suy luận & Web Studio (app.py, server.py, torch_backend.py, web/)
 ├── tests/                     # Bộ kiểm thử tự động API (ONNX & PyTorch/timm)
-├── Mo_Streamlit.command       # Trình khởi chạy nhanh Streamlit trên macOS (cổng 8501)
-├── Mo_NeuroScan.command       # Trình khởi chạy nhanh FastAPI Web trên macOS (cổng 8002)
-├── Mo_Streamlit_Windows.bat   # Trình khởi chạy nhanh Streamlit trên Windows (cổng 8501)
-└── Mo_NeuroScan_Windows.bat   # Trình khởi chạy nhanh FastAPI Web trên Windows (cổng 8002)
+├── training/                  # Mã nguồn huấn luyện (mri_pipeline/) & Colab notebook (notebooks/)
+├── .gitignore
+├── README.md
+├── requirements.txt           # Toàn bộ thư viện cần thiết (Streamlit, FastAPI, PyTorch, timm, ONNX)
+└── streamlit_app.py           # Điểm vào chính của ứng dụng Streamlit
 ```
 
 ---
@@ -121,7 +113,7 @@ git clone https://github.com/nhanQuachHong/neuroscan-mri.git
 cd neuroscan-mri
 python3.12 -m venv .venv312
 source .venv312/bin/activate
-python -m pip install -r requirements-web.txt -r requirements-streamlit.txt -r requirements-pytorch.txt
+python -m pip install -r requirements.txt
 ```
 
 #### Windows (PowerShell)
@@ -133,7 +125,7 @@ git clone https://github.com/nhanQuachHong/neuroscan-mri.git
 cd neuroscan-mri
 py -3.12 -m venv .venv312
 .\.venv312\Scripts\Activate.ps1
-python -m pip install -r requirements-web.txt -r requirements-streamlit.txt -r requirements-pytorch.txt
+python -m pip install -r requirements.txt
 ```
 
 > Nếu PowerShell báo lỗi chặn chạy script (`running scripts is disabled`), chạy một lần lệnh:
@@ -151,10 +143,10 @@ models/swin/model.pth              # từ swin_tiny_best.pth
 
 - Kiểm tra nhanh tính hợp lệ và chạy thử cả 3 mô hình:
   ```sh
-  python app.py --verify-models
+  python -m src.app --verify-models
   ```
 - Nếu chưa có trọng số `.pth`, cả hai ứng dụng vẫn mở được ở chế độ **Minh họa (dummy)** để xem giao diện mà không báo lỗi.
-- Lõi suy luận cũng hỗ trợ mô hình định dạng **ONNX** (`model.onnx` + `model_config.json` theo mẫu trong `model_templates/`).
+- Lõi suy luận cũng hỗ trợ mô hình định dạng **ONNX** (`model.onnx` + `model_config.json` theo mẫu trong `models/templates/`).
 
 ### 3. Chạy ứng dụng
 
@@ -164,17 +156,17 @@ models/swin/model.pth              # từ swin_tiny_best.pth
     python -m streamlit run streamlit_app.py --server.address 127.0.0.1 --server.port 8501
     ```
   - Mở nhanh 1 lần chạy (tự tạo `.venv312`, tự cài thư viện và tự nhận các file `*_best.pth` đặt ở thư mục gốc):
-    - **macOS:** `bash Mo_Streamlit.command`
-    - **Windows:** nhấp đúp **`Mo_Streamlit_Windows.bat`** (hoặc chạy `.\Mo_Streamlit_Windows.bat` trong PowerShell/CMD)
+    - **macOS:** `bash launchers/Mo_Streamlit.command`
+    - **Windows:** nhấp đúp **`launchers/Mo_Streamlit_Windows.bat`** (hoặc chạy `.\launchers\Mo_Streamlit_Windows.bat`)
 
 - **Bản FastAPI Web Studio (cổng `8002` — http://127.0.0.1:8002):**
   - Chạy trực tiếp (macOS / Linux / Windows đã kích hoạt `.venv312`):
     ```sh
-    python -m uvicorn server:api --host 127.0.0.1 --port 8002
+    python -m uvicorn src.server:api --host 127.0.0.1 --port 8002
     ```
   - Mở nhanh 1 lần chạy:
-    - **macOS:** `bash Mo_NeuroScan.command`
-    - **Windows:** nhấp đúp **`Mo_NeuroScan_Windows.bat`** (hoặc chạy `.\Mo_NeuroScan_Windows.bat` trong PowerShell/CMD)
+    - **macOS:** `bash launchers/Mo_NeuroScan.command`
+    - **Windows:** nhấp đúp **`launchers/Mo_NeuroScan_Windows.bat`** (hoặc chạy `.\launchers\Mo_NeuroScan_Windows.bat`)
 
 > **Chọn thiết bị suy luận:** Mặc định PyTorch ưu tiên `cuda` → `mps` → `cpu`. Khi cần ép chạy CPU:
 > - **macOS / Linux:** `NEUROSCAN_DEVICE=cpu python -m streamlit run streamlit_app.py`
@@ -202,12 +194,11 @@ Thêm `--no-pretrained --freeze-epochs 0` để tái lập thí nghiệm huấn 
 
 1. **Bộ unit test API (ONNX, PyTorch, `timm` Swin-Tiny, `/api/compare`, metrics):**
    ```sh
-   python -m pip install -r requirements-test.txt
    python -m unittest discover -s tests -v
    ```
 2. **Đối chiếu parity giữa ứng dụng và mã huấn luyện gốc:**
    ```sh
-   python scripts/verify_pipeline.py --model all --report verification/all_models_pipeline.json
+   python scripts/verify_pipeline.py --model all --report reports/verification/all_models_pipeline.json
    ```
-   - **Fixture kỹ thuật** ([verification/all_models_pipeline.json](verification/all_models_pipeline.json)): cả 3 checkpoint đạt parity trên 4 định dạng đầu vào (`rgb_png`, `grayscale_png`, `rgb_jpeg`, `exif_rotated_jpeg`) với sai lệch xác suất tối đa `< 1e-7`.
-   - **Ảnh MRI Test thật** ([verification/real_mri_samples_parity.json](verification/real_mri_samples_parity.json)): đối chiếu 8 ảnh trích từ tập Test BRISC 2025 (đủ 4 lớp) qua cả 3 mô hình (**24/24 dự đoán Top-1 khớp 100%** với file dự đoán xuất từ GPU Colab T4).
+   - **Fixture kỹ thuật** ([reports/verification/all_models_pipeline.json](reports/verification/all_models_pipeline.json)): cả 3 checkpoint đạt parity trên 4 định dạng đầu vào (`rgb_png`, `grayscale_png`, `rgb_jpeg`, `exif_rotated_jpeg`) với sai lệch xác suất tối đa `< 1e-7`.
+   - **Ảnh MRI Test thật** ([reports/verification/real_mri_samples_parity.json](reports/verification/real_mri_samples_parity.json)): đối chiếu 8 ảnh trích từ tập Test BRISC 2025 (đủ 4 lớp) qua cả 3 mô hình (**24/24 dự đoán Top-1 khớp 100%** với file dự đoán xuất từ GPU Colab T4).

@@ -1,6 +1,6 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 if ! .venv312/bin/python -c 'import sys; assert sys.version_info[:2] == (3, 12)' 2>/dev/null; then
     if command -v python3.12 >/dev/null 2>&1; then
@@ -14,15 +14,20 @@ if ! .venv312/bin/python -c 'import sys; assert sys.version_info[:2] == (3, 12)'
 fi
 
 if ! .venv312/bin/python -c 'import streamlit, pandas, altair, numpy, PIL' 2>/dev/null; then
-    printf 'Đang cài thư viện Streamlit…\n'
-    .venv312/bin/python -m pip install -r requirements-streamlit.txt
+    printf 'Đang cài thư viện từ requirements.txt…\n'
+    .venv312/bin/python -m pip install -r requirements.txt
 fi
 
 copy_ckpt() {
-    local src="$1" dst="$2"
-    if [[ ! -f "$dst" && -f "$src" ]]; then
-        mkdir -p "$(dirname "$dst")"
-        cp "$src" "$dst"
+    local name="$1" dst="$2"
+    if [[ ! -f "$dst" ]]; then
+        for src in "$name" "launchers/$name"; do
+            if [[ -f "$src" ]]; then
+                mkdir -p "$(dirname "$dst")"
+                cp "$src" "$dst"
+                break
+            fi
+        done
     fi
 }
 copy_ckpt resnet50_best.pth models/resnet50/model.pth
@@ -35,9 +40,9 @@ pth_files=(models/*/model.pth)
 shopt -u nullglob
 if (( ${#pth_files[@]} > 0 )); then
     if ! .venv312/bin/python -c 'import torch, torchvision, timm' 2>/dev/null; then
-        .venv312/bin/python -m pip install -r requirements-pytorch.txt
+        .venv312/bin/python -m pip install -r requirements.txt
     fi
-    .venv312/bin/python app.py --verify-ready
+    .venv312/bin/python -m src.app --verify-ready
 fi
 
 printf '\nĐang mở NeuroScan Streamlit tại http://127.0.0.1:8501\n'

@@ -2,14 +2,16 @@
 import re
 from io import BytesIO
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
-import app as core
+from src import app as core
 
 api = FastAPI(title="NeuroScan MRI")
-WEB = core.ROOT / "web"
+WEB = Path(__file__).resolve().parent / "web"
 
 
 def problem(code, message):

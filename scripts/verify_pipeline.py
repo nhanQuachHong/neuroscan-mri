@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image
 import torch
 
-import app
+from src import app
 import config as training_config
 from models import build_model
 from transforms import get_eval_transforms

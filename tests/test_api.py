@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from onnx import TensorProto, helper
 from PIL import Image
 
-import server
+from src import server
 
 
 class ApiSmokeTest(unittest.TestCase):

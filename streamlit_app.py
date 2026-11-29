@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, ImageDraw, ImageOps
 
-from app import LABELS, MAX_BYTES, MODELS, ROOT, config_for, metrics, predict, registry, resized_image
+from src.app import LABELS, MAX_BYTES, MODELS, ROOT, config_for, metrics, predict, registry, resized_image
 
 DUMMY_MODELS = ("ResNet50", "EfficientNetB0", "Swin Transformer")
 DEMO = "Minh họa (dummy)"
