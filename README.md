@@ -103,7 +103,9 @@ neuroscan-mri/
 ├── verification/              # Báo cáo đối chiếu pipeline trên fixture & ảnh Test thật
 ├── tests/                     # Bộ kiểm thử tự động API (ONNX & PyTorch/timm)
 ├── Mo_Streamlit.command       # Trình khởi chạy nhanh Streamlit trên macOS (cổng 8501)
-└── Mo_NeuroScan.command       # Trình khởi chạy nhanh FastAPI Web trên macOS (cổng 8002)
+├── Mo_NeuroScan.command       # Trình khởi chạy nhanh FastAPI Web trên macOS (cổng 8002)
+├── Mo_Streamlit_Windows.bat   # Trình khởi chạy nhanh Streamlit trên Windows (cổng 8501)
+└── Mo_NeuroScan_Windows.bat   # Trình khởi chạy nhanh FastAPI Web trên Windows (cổng 8002)
 ```
 
 ---
@@ -112,13 +114,30 @@ neuroscan-mri/
 
 ### 1. Tạo môi trường & cài thư viện (Python 3.12)
 
+#### macOS / Linux
+
 ```sh
+git clone https://github.com/nhanQuachHong/neuroscan-mri.git
+cd neuroscan-mri
 python3.12 -m venv .venv312
 source .venv312/bin/activate
 python -m pip install -r requirements-web.txt -r requirements-streamlit.txt -r requirements-pytorch.txt
 ```
 
-*(Trên Windows PowerShell, kích hoạt môi trường bằng `.venv312\Scripts\Activate.ps1`.)*
+#### Windows (PowerShell)
+
+Yêu cầu cài sẵn **Python 3.12** từ [python.org](https://www.python.org/downloads/) (nhớ tích **Add python.exe to PATH** khi cài).
+
+```powershell
+git clone https://github.com/nhanQuachHong/neuroscan-mri.git
+cd neuroscan-mri
+py -3.12 -m venv .venv312
+.\.venv312\Scripts\Activate.ps1
+python -m pip install -r requirements-web.txt -r requirements-streamlit.txt -r requirements-pytorch.txt
+```
+
+> Nếu PowerShell báo lỗi chặn chạy script (`running scripts is disabled`), chạy một lần lệnh:
+> `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` rồi kích hoạt lại môi trường. Hoặc dùng **Command Prompt (`cmd`)** với lệnh `.venv312\Scripts\activate.bat`.
 
 ### 2. Cài đặt trọng số mô hình (`.pth`)
 
@@ -139,19 +158,28 @@ models/swin/model.pth              # từ swin_tiny_best.pth
 
 ### 3. Chạy ứng dụng
 
-- **Bản Streamlit (cổng `8501`):**
-  ```sh
-  python -m streamlit run streamlit_app.py --server.address 127.0.0.1 --server.port 8501
-  ```
-  Hoặc trên macOS: `bash Mo_Streamlit.command` (tự tạo `.venv312` và tự nhận các file `*_best.pth` đặt cùng thư mục).
+- **Bản Streamlit (cổng `8501` — http://127.0.0.1:8501):**
+  - Chạy trực tiếp (macOS / Linux / Windows đã kích hoạt `.venv312`):
+    ```sh
+    python -m streamlit run streamlit_app.py --server.address 127.0.0.1 --server.port 8501
+    ```
+  - Mở nhanh 1 lần chạy (tự tạo `.venv312`, tự cài thư viện và tự nhận các file `*_best.pth` đặt ở thư mục gốc):
+    - **macOS:** `bash Mo_Streamlit.command`
+    - **Windows:** nhấp đúp **`Mo_Streamlit_Windows.bat`** (hoặc chạy `.\Mo_Streamlit_Windows.bat` trong PowerShell/CMD)
 
-- **Bản FastAPI Web Studio (cổng `8002`):**
-  ```sh
-  python -m uvicorn server:api --host 127.0.0.1 --port 8002
-  ```
-  Hoặc trên macOS: `bash Mo_NeuroScan.command`.
+- **Bản FastAPI Web Studio (cổng `8002` — http://127.0.0.1:8002):**
+  - Chạy trực tiếp (macOS / Linux / Windows đã kích hoạt `.venv312`):
+    ```sh
+    python -m uvicorn server:api --host 127.0.0.1 --port 8002
+    ```
+  - Mở nhanh 1 lần chạy:
+    - **macOS:** `bash Mo_NeuroScan.command`
+    - **Windows:** nhấp đúp **`Mo_NeuroScan_Windows.bat`** (hoặc chạy `.\Mo_NeuroScan_Windows.bat` trong PowerShell/CMD)
 
-> **Chọn thiết bị suy luận:** Mặc định PyTorch ưu tiên `cuda` → `mps` → `cpu`. Có thể ép thiết bị bằng biến môi trường `NEUROSCAN_DEVICE=cpu` (hoặc `cuda`, `mps`, `auto`).
+> **Chọn thiết bị suy luận:** Mặc định PyTorch ưu tiên `cuda` → `mps` → `cpu`. Khi cần ép chạy CPU:
+> - **macOS / Linux:** `NEUROSCAN_DEVICE=cpu python -m streamlit run streamlit_app.py`
+> - **Windows PowerShell:** `$env:NEUROSCAN_DEVICE="cpu"; python -m streamlit run streamlit_app.py`
+> - **Windows CMD:** `set NEUROSCAN_DEVICE=cpu && python -m streamlit run streamlit_app.py`
 
 ---
 
