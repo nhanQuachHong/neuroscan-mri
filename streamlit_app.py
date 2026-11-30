@@ -1,8 +1,7 @@
-"""NeuroScan Streamlit demo: full proposal-aligned MRI brain tumor classification app."""
+"""NeuroScan Streamlit demo: full proposal-aligned MRI brain tumor classification app with Grad-CAM XAI."""
 from hashlib import sha256
 from io import BytesIO
 import json
-from pathlib import Path
 
 import altair as alt
 import numpy as np
@@ -10,22 +9,125 @@ import pandas as pd
 import streamlit as st
 from PIL import Image, ImageDraw, ImageOps
 
-from src.app import LABELS, MAX_BYTES, MODELS, ROOT, config_for, metrics, predict, registry, resized_image
+from src.app import (
+    LABEL_META,
+    LABELS,
+    MAX_BYTES,
+    MODELS,
+    REPORTS,
+    benchmarks,
+    config_for,
+    demo_samples,
+    explain,
+    metrics,
+    predict,
+    registry,
+    resized_image,
+    sample_payload,
+)
 
-DUMMY_MODELS = ("ResNet50", "EfficientNetB0", "Swin Transformer")
+DUMMY_MODELS = ("Swin Transformer", "EfficientNetB0", "ResNet50")
 DEMO = "Minh họa (dummy)"
 REAL = "Mô hình thật"
-REPORTS = ROOT / "reports"
 HISTORY_MAP = {
     "resnet50": REPORTS / "pretrained/resnet50/resnet50_history.json",
     "efficientnet_b0": REPORTS / "pretrained/efficientnet_b0/efficientnet_b0_history.json",
     "swin": REPORTS / "pretrained/swin_tiny/swin_tiny_history.json",
 }
-LOCAL_SAMPLES_DIR = ROOT / "data/demo_samples"
+TEAM_MEMBERS = [
+    {"Thành viên": "Đinh Văn Son", "MSSV": "23130277", "Vai trò chính": "EDA, làm sạch 170 ảnh trùng, split.csv, đánh giá"},
+    {"Thành viên": "Lâm Minh Trí", "MSSV": "22130296", "Vai trò chính": "Pipeline tiền xử lý & huấn luyện, tổng hợp báo cáo"},
+    {"Thành viên": "Nguyễn Văn Phúc", "MSSV": "23130247", "Vai trò chính": "Huấn luyện & phân tích ResNet50 (Pretrained & Scratch)"},
+    {"Thành viên": "Nguyễn Nhã Trân", "MSSV": "23130343", "Vai trò chính": "Huấn luyện & phân tích EfficientNetB0 (Pretrained & Scratch)"},
+    {"Thành viên": "Lâm Hữu Lợi", "MSSV": "23130176", "Vai trò chính": "Huấn luyện & phân tích Swin Transformer (Pretrained & Scratch)"},
+    {"Thành viên": "Quách Hồng Nhân", "MSSV": "23130216", "Vai trò chính": "Ứng dụng NeuroScan MRI (Streamlit, FastAPI), kiểm thử parity"},
+]
 
-st.set_page_config(page_title="NeuroScan · MRI Research Studio", layout="wide")
-st.title("NeuroScan · Phân loại ảnh MRI não (BRISC 2025)")
-st.caption("ResNet50 · EfficientNetB0 · Swin Transformer — 4 lớp: Glioma, Meningioma, Pituitary Tumor và No Tumor")
+st.set_page_config(
+    page_title="NeuroScan · MRI Research Studio",
+    page_icon="🧠",
+    layout="wide",
+)
+
+st.markdown(
+    """
+    <style>
+    .ns-hero {
+        background: linear-gradient(135deg, #ffffff 0%, #eaf5f6 100%);
+        border: 1px solid #d5e5e8;
+        border-radius: 14px;
+        padding: 18px 22px;
+        margin-bottom: 14px;
+    }
+    .ns-hero h1 {
+        font-size: 1.75rem;
+        margin: 0 0 4px 0;
+        color: #102e42;
+    }
+    .ns-hero p {
+        margin: 0;
+        color: #466071;
+        font-size: 0.95rem;
+    }
+    .ns-diag {
+        border-radius: 12px;
+        padding: 14px 16px;
+        border: 1px solid #cce3e6;
+        background: #ffffff;
+        margin-bottom: 12px;
+    }
+    .ns-diag.normal {
+        border-left: 5px solid #0f8a5f;
+        background: #f3fbf7;
+    }
+    .ns-diag.tumor {
+        border-left: 5px solid #087f83;
+        background: #f4fafb;
+    }
+    .ns-diag-title {
+        font-size: 1.18rem;
+        font-weight: 700;
+        color: #102e42;
+        margin-bottom: 4px;
+    }
+    .ns-badge {
+        display: inline-block;
+        padding: 2px 9px;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        margin-left: 8px;
+        vertical-align: middle;
+    }
+    .ns-badge.high { background: #d9f4ea; color: #0b6b49; }
+    .ns-badge.mid  { background: #fef3c7; color: #92400e; }
+    .ns-badge.low  { background: #fee2e2; color: #991b1b; }
+    .ns-colorbar {
+        height: 10px;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #102e78 0%, #1496d7 25%, #60d282 50%, #f5b923 75%, #dc2626 100%);
+        margin: 6px 0 4px 0;
+    }
+    .ns-colorbar-labels {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.78rem;
+        color: #4b6576;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <div class="ns-hero">
+      <h1>NeuroScan · Phân loại ảnh MRI não (BRISC 2025)</h1>
+      <p>So sánh 3 kiến trúc <b>Swin Transformer</b> · <b>EfficientNetB0</b> · <b>ResNet50</b> trên 5.830 ảnh sạch (4 lớp: Glioma, Meningioma, Pituitary Tumor, No Tumor) tích hợp giải thích trực quan <b>Grad-CAM</b>.</p>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 def sample_bytes():
@@ -57,7 +159,7 @@ def dummy_prediction(model, payload):
 
 def dummy_metrics(model):
     offset = DUMMY_MODELS.index(model)
-    diag, n = 82 + offset * 5, 100
+    diag, n = 92 - offset * 4, 100
     m = [[diag if i == j else n - diag if j == (i + 1) % 4 else 0
           for j in range(4)] for i in range(4)]
     per_class = [
@@ -81,6 +183,30 @@ def read_image(payload):
         if im.format not in ("JPEG", "PNG") or im.width * im.height > 20_000_000:
             raise ValueError("Chỉ hỗ trợ JPG/PNG tối đa 20 triệu pixel.")
         return ImageOps.exif_transpose(im).convert("RGB")
+
+
+def blend_gradcam(preview_png, heatmap_png, opacity_pct):
+    base = np.asarray(Image.open(BytesIO(preview_png)).convert("RGB"), dtype=np.float32)
+    heat = np.asarray(Image.open(BytesIO(heatmap_png)).convert("RGBA"), dtype=np.float32)
+    alpha = (heat[..., 3:4] / 255.0) * (float(opacity_pct) / 100.0)
+    blended = np.clip(base * (1.0 - alpha) + heat[..., :3] * alpha, 0, 255).astype(np.uint8)
+    im = Image.fromarray(blended, mode="RGB")
+    buf = BytesIO()
+    im.save(buf, format="PNG")
+    return im, buf.getvalue()
+
+
+def confidence_badge(prob):
+    if prob >= 0.85:
+        return "Độ tin cậy cao", "high"
+    if prob >= 0.60:
+        return "Độ tin cậy trung bình", "mid"
+    return "Độ tin cậy thấp · Cần kiểm tra", "low"
+
+
+def label_with_vi(label):
+    meta = LABEL_META.get(label)
+    return f"{label} ({meta['vi']})" if meta else label
 
 
 def confusion_heatmap(data):
@@ -125,12 +251,14 @@ def load_history(model_id):
 real_entries = registry()
 real_ready_count = sum(1 for m in real_entries if m["ready"])
 default_index = 1 if real_ready_count > 0 else 0
+bench_data = benchmarks()
+local_sample_list = demo_samples()
 
 with st.sidebar:
     st.header("Cấu hình hệ thống")
     mode = st.radio("Chế độ chạy", (DEMO, REAL), index=default_index)
     if mode == REAL:
-        st.caption(f"Mô hình sẵn sàng: **{real_ready_count}/{len(real_entries)}**")
+        st.caption(f"Checkpoint sẵn sàng: **{real_ready_count}/{len(real_entries)}**")
         for item in real_entries:
             if item["ready"]:
                 st.success(f"{item['name']}: Sẵn sàng")
@@ -139,6 +267,14 @@ with st.sidebar:
     else:
         st.info("Chế độ minh họa dùng điểm giả lập, không cần checkpoint.")
     st.divider()
+    st.markdown("**Thông số dự án**")
+    st.caption(
+        "• Dữ liệu: BRISC 2025 (5.830 ảnh sạch)\n"
+        "• Chia tập: 4.118 Train / 727 Val / 985 Test\n"
+        "• Đỉnh cao: Swin-Tiny 97,56% Acc · 97,24% F1\n"
+        "• XAI: Grad-CAM thời gian thực trên PyTorch"
+    )
+    st.divider()
     st.caption("Chỉ phục vụ mục đích nghiên cứu & đồ án học tập, không thay thế chẩn đoán y khoa.")
 
 entries = real_entries if mode == REAL else [
@@ -146,55 +282,89 @@ entries = real_entries if mode == REAL else [
 ]
 lookup = {m["id"]: m["name"] for m in entries}
 available = [m["id"] for m in entries if m["ready"]]
+default_model_idx = available.index("swin") if "swin" in available else 0
 
 if mode == REAL and not available:
     st.warning("Chưa có mô hình sẵn sàng. Thêm `model.pth` hoặc `model.onnx` và `model_config.json` vào `models/`.")
 
 tab_predict, tab_compare, tab_eval, tab_data = st.tabs([
-    "1. Phân tích & Dự đoán",
+    "1. Phân tích & Grad-CAM",
     "2. So sánh 3 mô hình",
-    "3. Đánh giá & Hiệu quả tính toán",
+    "3. Đánh giá & Đối chứng",
     "4. Dữ liệu & Quy trình",
 ])
 
 with tab_predict:
-    left, right = st.columns([1.05, 1])
+    left, right = st.columns([1.05, 1.05], gap="large")
     with left:
-        st.subheader("Bước 1 · Tải ảnh MRI & tiền xử lý")
-        upload = st.file_uploader("Chọn ảnh MRI não (JPG, PNG · tối đa 10 MB)", type=["jpg", "jpeg", "png"])
-        local_samples = sorted(
-            p for p in LOCAL_SAMPLES_DIR.glob("*") if p.suffix.lower() in (".jpg", ".jpeg", ".png")
-        ) if LOCAL_SAMPLES_DIR.is_dir() else []
-        sample_choice = None
-        if mode == REAL and upload is None and local_samples:
-            sample_choice = st.selectbox(
-                "Hoặc chọn nhanh ảnh MRI mẫu (tập Test BRISC 2025, lưu cục bộ)",
-                [None, *local_samples],
-                format_func=lambda p: "— Chọn ảnh mẫu để demo nhanh —" if p is None else p.name,
-            )
+        st.subheader("Bước 1 · Chọn ảnh MRI & tiền xử lý")
+        upload = st.file_uploader("Tải ảnh MRI não (JPG, PNG · tối đa 10 MB)", type=["jpg", "jpeg", "png"])
+        sample_choice_id = None
+        sample_choice_label = None
+        if mode == REAL and upload is None and local_sample_list:
+            st.caption("Hoặc chọn nhanh 1 trong 4 ảnh MRI Test BRISC 2025 (lưu cục bộ):")
+            btn_cols = st.columns(2)
+            for idx, item in enumerate(local_sample_list):
+                is_active = st.session_state.get("selected_sample_id") == item["id"]
+                btn_type = "primary" if is_active else "secondary"
+                with btn_cols[idx % 2]:
+                    if st.button(
+                        item["title"],
+                        key=f"preset_{item['id']}",
+                        help=item["subtitle"],
+                        type=btn_type,
+                        width="stretch",
+                    ):
+                        st.session_state["selected_sample_id"] = item["id"]
+                        st.rerun()
+            sample_choice_id = st.session_state.get("selected_sample_id")
+            matched = next((s for s in local_sample_list if s["id"] == sample_choice_id), None)
+            if matched:
+                sample_choice_label = f"{matched['title']} — {matched['subtitle']}"
+                st.caption(f"Đang chọn mẫu: **{sample_choice_label}**")
+
         use_sample = st.checkbox("Dùng hình mô phỏng") if mode == DEMO and upload is None else False
-        payload = (
-            upload.getvalue() if upload is not None
-            else sample_choice.read_bytes() if sample_choice is not None
-            else sample_bytes() if use_sample
-            else None
+        payload = None
+        if upload is not None:
+            payload = upload.getvalue()
+        elif sample_choice_id is not None:
+            try:
+                payload, _ = sample_payload(sample_choice_id)
+            except (FileNotFoundError, ValueError):
+                payload = None
+        elif use_sample:
+            payload = sample_bytes()
+
+        selected_model = st.selectbox(
+            "Chọn mô hình phân loại",
+            available,
+            index=default_model_idx if available else None,
+            format_func=lookup.get,
+            disabled=not available,
         )
-        selected_model = st.selectbox("Chọn mô hình phân loại", available, format_func=lookup.get,
-                                      disabled=not available)
+        enable_gradcam = False
+        if mode == REAL and selected_model:
+            enable_gradcam = st.checkbox(
+                "Tạo bản đồ giải thích Grad-CAM (XAI)",
+                value=True,
+                help="Hiển thị vùng giải phẫu ảnh hưởng lớn nhất tới quyết định của mô hình PyTorch.",
+            )
+
         img = None
+        cfg = None
         if payload is not None:
             try:
                 img = read_image(payload)
                 c_orig, c_pre = st.columns(2)
                 with c_orig:
-                    st.image(img, caption=f"Ảnh gốc ({img.width} × {img.height} px)", width=240)
+                    st.image(img, caption=f"Ảnh gốc ({img.width} × {img.height} px)", width=250)
                 cfg = config_for(MODELS / selected_model) if mode == REAL and selected_model else None
                 size = cfg["size"] if cfg else [224, 224]
                 method = cfg["resize"] if cfg else "bilinear"
                 preview_img = resized_image(payload, cfg) if cfg else img.resize(
                     size, getattr(Image.Resampling, method.upper()))
                 with c_pre:
-                    st.image(preview_img, caption=f"Sau tiền xử lý ({size[0]} × {size[1]} px)", width=240)
+                    st.image(preview_img, caption=f"Sau tiền xử lý ({size[0]} × {size[1]} px)", width=250)
                 if cfg:
                     st.caption(
                         f"Tiền xử lý: RGB {cfg['channels']} kênh · Resize {cfg['resize']} · "
@@ -211,50 +381,159 @@ with tab_predict:
         return mode, tuple(keys), sha256(payload or b"").hexdigest()
 
     with right:
-        st.subheader("Bước 2 · Kết quả dự đoán")
+        st.subheader("Bước 2 · Kết quả dự đoán & Grad-CAM")
         current = context([selected_model])
-        if st.button("Chạy dự đoán", type="primary", width="stretch",
+        btn_label = "Chạy dự đoán & Grad-CAM" if (mode == REAL and enable_gradcam) else "Chạy dự đoán"
+        if st.button(btn_label, type="primary", width="stretch",
                      disabled=img is None or not selected_model):
             st.session_state.pop("prediction", None)
+            st.session_state.pop("gradcam", None)
             try:
-                st.session_state.prediction = current, run_model(selected_model)
+                res = run_model(selected_model)
+                st.session_state.prediction = current, res
+                if mode == REAL and enable_gradcam and cfg and cfg.get("architecture"):
+                    with st.spinner("Đang tính bản đồ giải thích Grad-CAM..."):
+                        st.session_state.gradcam = current, explain(MODELS / selected_model, payload)
             except Exception as exc:
                 st.error(f"Không chạy được mô hình: {exc}")
+
         saved = st.session_state.get("prediction")
         if saved and saved[0] == current and img is not None:
             res = saved[1]
             top = res["ranked"]
-            m1, m2, m3 = st.columns([1.4, 1, 1])
-            m1.metric("Lớp dự đoán (Top-1)", top[0]["label"])
-            m2.metric("Độ tin cậy", f"{top[0]['probability']:.2%}")
-            m3.metric("Thời gian dự đoán", f"{res.get('inference_ms', 0):.2f} ms")
+            top_label = top[0]["label"]
+            top_prob = top[0]["probability"]
+            meta = LABEL_META.get(top_label, {"vi": top_label, "severity": "tumor", "note": ""})
+            badge_text, badge_cls = confidence_badge(top_prob)
+
+            st.markdown(
+                f"""
+                <div class="ns-diag {meta['severity']}">
+                  <div class="ns-diag-title">
+                    {top_label} — {meta['vi']}
+                    <span class="ns-badge {badge_cls}">{badge_text}</span>
+                  </div>
+                  <div style="font-size:0.9rem;color:#3d5666;">{meta['note']}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+
+            m1, m2, m3 = st.columns([1.3, 1, 1])
+            m1.metric("Mô hình", res.get("model", lookup.get(selected_model, "")))
+            m2.metric("Độ tin cậy Top-1", f"{top_prob:.2%}")
+            m3.metric("Thời gian suy luận", f"{res.get('inference_ms', 0):.2f} ms")
+
             st.markdown("**Top-3 kết quả có xác suất cao nhất**")
             for rank_idx, item in enumerate(top[:3], start=1):
-                st.progress(item["probability"], text=f"#{rank_idx} {item['label']} · {item['probability']:.2%}")
+                st.progress(
+                    item["probability"],
+                    text=f"#{rank_idx} {label_with_vi(item['label'])} · {item['probability']:.2%}",
+                )
+
+            saved_cam = st.session_state.get("gradcam")
+            if saved_cam and saved_cam[0] == current:
+                exp = saved_cam[1]
+                st.divider()
+                st.markdown(f"**Giải thích trực quan · {exp['method']}**")
+                st.caption(
+                    f"Lớp mục tiêu: **{label_with_vi(exp['target_label'])}** · "
+                    f"Thời gian tạo bản đồ: **{exp['explain_ms']:.1f} ms**"
+                )
+                opacity_pct = st.slider(
+                    "Độ mờ lớp nhiệt Grad-CAM (%)",
+                    min_value=0,
+                    max_value=100,
+                    value=68,
+                    step=2,
+                    key="gradcam_opacity",
+                )
+                blended_img, blended_png = blend_gradcam(exp["preview_png"], exp["heatmap_png"], opacity_pct)
+                g1, g2 = st.columns(2)
+                with g1:
+                    st.image(exp["preview_png"], caption="Ảnh chuẩn hóa 224×224", width=230)
+                with g2:
+                    st.image(blended_img, caption=f"Lớp phủ Grad-CAM ({opacity_pct}%)", width=230)
+                st.markdown(
+                    '<div class="ns-colorbar"></div>'
+                    '<div class="ns-colorbar-labels"><span>Ít ảnh hưởng</span><span>Mức trung bình</span><span>Vùng trọng tâm (nóng)</span></div>',
+                    unsafe_allow_html=True,
+                )
+                dl1, dl2 = st.columns(2)
+                with dl1:
+                    st.download_button(
+                        "Tải kết quả (JSON)",
+                        data=json.dumps(res, ensure_ascii=False, indent=2),
+                        file_name=f"neuroscan_{selected_model}.json",
+                        mime="application/json",
+                        width="stretch",
+                    )
+                with dl2:
+                    st.download_button(
+                        "Tải ảnh Grad-CAM (PNG)",
+                        data=blended_png,
+                        file_name=f"neuroscan_gradcam_{selected_model}.png",
+                        mime="image/png",
+                        width="stretch",
+                    )
+            else:
+                if mode == DEMO:
+                    st.caption("Chuyển sang **Mô hình thật** (PyTorch) để tạo bản đồ nhiệt giải thích Grad-CAM.")
+                st.download_button(
+                    "Tải kết quả (JSON)",
+                    data=json.dumps(res, ensure_ascii=False, indent=2),
+                    file_name=f"neuroscan_{selected_model}.json",
+                    mime="application/json",
+                )
+
             with st.expander("Xem xác suất đầy đủ 4 lớp"):
                 st.dataframe(
                     pd.DataFrame([
-                        {"Hạng": idx, "Lớp": r["label"], "Xác suất": f"{r['probability']:.2%}"}
+                        {
+                            "Hạng": idx,
+                            "Lớp": r["label"],
+                            "Tên tiếng Việt": LABEL_META.get(r["label"], {}).get("vi", ""),
+                            "Xác suất": f"{r['probability']:.2%}",
+                        }
                         for idx, r in enumerate(top, start=1)
                     ]),
                     hide_index=True,
                     width="stretch",
                 )
-            st.download_button(
-                "Tải kết quả (JSON)",
-                data=json.dumps(res, ensure_ascii=False, indent=2),
-                file_name=f"neuroscan_{selected_model}.json",
-                mime="application/json",
-            )
         else:
-            st.info("Tải ảnh MRI ở bên trái và nhấn **Chạy dự đoán** để xem nhãn dự đoán, độ tin cậy và Top-3.")
+            st.info(
+                "Chọn 1 ảnh MRI mẫu hoặc tải ảnh ở bên trái, sau đó nhấn **"
+                + btn_label
+                + "** để xem phân loại 4 lớp và vùng chú ý Grad-CAM."
+            )
 
 with tab_compare:
-    st.subheader("So sánh dự đoán giữa 3 mô hình trên cùng một ảnh")
-    selection = st.multiselect("Chọn các mô hình so sánh (tối đa 3)", available, default=available[:3],
-                               max_selections=3, format_func=lookup.get)
+    st.subheader("So sánh dự đoán giữa các mô hình trên cùng một ảnh")
+    if img is not None:
+        c_thumb, c_ctrl = st.columns([0.35, 1.65])
+        with c_thumb:
+            st.image(img, caption="Ảnh đang đối chiếu", width=150)
+        with c_ctrl:
+            selection = st.multiselect(
+                "Chọn các mô hình so sánh (tối đa 3)",
+                available,
+                default=available[:3],
+                max_selections=3,
+                format_func=lookup.get,
+            )
+            run_cmp = st.button("Chạy so sánh trên cùng ảnh", type="primary", disabled=not selection)
+    else:
+        selection = st.multiselect(
+            "Chọn các mô hình so sánh (tối đa 3)",
+            available,
+            default=available[:3],
+            max_selections=3,
+            format_func=lookup.get,
+        )
+        run_cmp = st.button("Chạy so sánh trên cùng ảnh", type="primary", disabled=True)
+
     cmp_key = context(selection)
-    if st.button("Chạy so sánh trên cùng ảnh", type="primary", disabled=img is None or not selection):
+    if run_cmp and img is not None:
         rows, raw_results = [], []
         for item in selection:
             try:
@@ -263,7 +542,7 @@ with tab_compare:
                 ranked = res["ranked"]
                 rows.append({
                     "Mô hình": lookup[item],
-                    "Top-1 dự đoán": ranked[0]["label"],
+                    "Top-1 dự đoán": label_with_vi(ranked[0]["label"]),
                     "Độ tin cậy": f"{ranked[0]['probability']:.2%}",
                     "Top-2": f"{ranked[1]['label']} ({ranked[1]['probability']:.1%})",
                     "Thời gian (ms)": f"{res.get('inference_ms', 0):.2f}",
@@ -283,6 +562,22 @@ with tab_compare:
     saved_cmp = st.session_state.get("comparison")
     if saved_cmp and saved_cmp[0] == cmp_key and img is not None:
         _, rows, raw_results = saved_cmp
+        if len(raw_results) >= 2:
+            top1_set = {r["ranked"][0]["label"] for r in raw_results}
+            if len(top1_set) == 1:
+                agreed = next(iter(top1_set))
+                st.success(
+                    f"Đồng thuận hoàn toàn ({len(raw_results)}/{len(raw_results)} mô hình): "
+                    f"Cùng dự đoán **{label_with_vi(agreed)}**."
+                )
+            else:
+                summary = " · ".join(
+                    f"**{r['model']}** → {r['ranked'][0]['label']} ({r['ranked'][0]['probability']:.1%})"
+                    for r in raw_results
+                )
+                st.warning(
+                    f"Các mô hình chưa đồng thuận — cần đối chiếu Grad-CAM hoặc chuyên môn: {summary}"
+                )
         st.dataframe(rows, hide_index=True, width="stretch")
         if raw_results:
             prob_rows = []
@@ -296,16 +591,16 @@ with tab_compare:
             chart = alt.Chart(pd.DataFrame(prob_rows)).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
                 x=alt.X("Lớp:N", sort=list(LABELS)),
                 y=alt.Y("Xác suất:Q", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
-                color=alt.Color("Mô hình:N", scale=alt.Scale(scheme="tealblues")),
+                color=alt.Color("Mô hình:N", scale=alt.Scale(range=["#087f83", "#102e42", "#e07a2f"])),
                 xOffset="Mô hình:N",
                 tooltip=["Mô hình", "Lớp", alt.Tooltip("Xác suất:Q", format=".2%")],
             ).properties(height=320, title="Phân bố xác suất 4 lớp giữa các mô hình")
             st.altair_chart(chart, width="stretch")
     else:
-        st.caption("Chọn ảnh MRI ở Tab 1 rồi nhấn **Chạy so sánh trên cùng ảnh** để đối chiếu cả 3 mô hình.")
+        st.caption("Chọn ảnh MRI ở Tab 1 rồi nhấn **Chạy so sánh trên cùng ảnh** để đối chiếu các mô hình sẵn sàng.")
 
 with tab_eval:
-    st.subheader("So sánh tổng hợp hiệu suất & hiệu quả tính toán trên tập Test")
+    st.subheader("1. Tổng hợp hiệu suất & hiệu quả tính toán trên tập Test (985 ảnh sạch)")
     overview_rows = []
     chart_rows = []
     for item in entries:
@@ -364,11 +659,60 @@ with tab_eval:
                 ).properties(height=280, title="Thời gian dự đoán trung bình (ms/ảnh, thấp hơn = nhanh hơn)")
                 st.altair_chart(lat_chart, width="stretch")
             else:
-                st.info("Chuyển sang **Mô hình thật** để xem biểu đồ thời gian huấn luyện và thời gian dự đoán.")
+                st.info("Chuyển sang **Mô hình thật** để xem biểu đồ thời gian huấn luyện và độ trễ suy luận.")
+
+    if mode == REAL and bench_data["pretrained"] and bench_data["from_scratch"]:
+        st.divider()
+        st.subheader("2. Đối chứng Transfer Learning (Pretrained) vs. Train From Scratch (tối đa 60 epoch)")
+        pre_map = {r["id"]: r for r in bench_data["pretrained"]}
+        scr_map = {r["id"]: r for r in bench_data["from_scratch"]}
+        ablation_rows = []
+        ablation_chart_rows = []
+        for mid in ("swin", "efficientnet_b0", "resnet50"):
+            p, s = pre_map.get(mid), scr_map.get(mid)
+            if not p or not s:
+                continue
+            diff_pp = (p["accuracy"] - s["accuracy"]) * 100
+            ablation_rows.append({
+                "Mô hình": p["model"],
+                "Pretrained Acc / F1": f"{p['accuracy']:.2%} / {p['f1_macro']:.2%}",
+                "Pretrained Train": f"{p['train_time_sec'] / 60:.1f} phút ({p['best_epoch']}/{p['epochs_run']} ep)",
+                "From Scratch Acc / F1": f"{s['accuracy']:.2%} / {s['f1_macro']:.2%}",
+                "From Scratch Train": f"{s['train_time_sec'] / 60:.1f} phút ({s['best_epoch']}/{s['epochs_run']} ep)",
+                "Chênh lệch Acc": f"+{diff_pp:.2f} điểm %",
+            })
+            ablation_chart_rows.append({"Mô hình": p["model"], "Chế độ": "Pretrained (≤30 ep)", "Accuracy": p["accuracy"]})
+            ablation_chart_rows.append({"Mô hình": p["model"], "Chế độ": "From Scratch (≤60 ep)", "Accuracy": s["accuracy"]})
+
+        ab1, ab2 = st.columns([1.2, 1])
+        with ab1:
+            st.dataframe(ablation_rows, hide_index=True, width="stretch")
+            st.caption(
+                "• **Swin Transformer** phụ thuộc mạnh nhất vào Transfer Learning (**+27,10 điểm %**) do thiếu thiên kiến quy nạp không gian cục bộ của CNN.\n"
+                "• **ResNet50** khi huấn luyện từ đầu đủ 60 epoch bám sát Pretrained (**95,13% vs 95,43%**) nhưng tốn thời gian train gấp **5,1 lần** (35,8 vs 7,0 phút)."
+            )
+        with ab2:
+            ab_df = pd.DataFrame(ablation_chart_rows)
+            ab_chart = alt.Chart(ab_df).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3).encode(
+                x=alt.X("Mô hình:N", sort=["Swin Transformer", "EfficientNetB0", "ResNet50"]),
+                y=alt.Y("Accuracy:Q", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
+                color=alt.Color("Chế độ:N", scale=alt.Scale(range=["#087f83", "#d97706"])),
+                xOffset="Chế độ:N",
+                tooltip=["Mô hình", "Chế độ", alt.Tooltip("Accuracy:Q", format=".2%")],
+            ).properties(height=270, title="So sánh Accuracy: Pretrained vs. From Scratch")
+            st.altair_chart(ab_chart, width="stretch")
 
     st.divider()
-    st.subheader("Chi tiết Confusion Matrix & chỉ số từng lớp")
-    eval_key = st.selectbox("Chọn mô hình xem chi tiết", list(lookup), format_func=lookup.get, disabled=not lookup)
+    st.subheader("3. Chi tiết Confusion Matrix, chỉ số từng lớp & Learning Curves")
+    eval_keys = list(lookup)
+    default_eval_idx = eval_keys.index("swin") if "swin" in eval_keys else 0
+    eval_key = st.selectbox(
+        "Chọn mô hình xem chi tiết",
+        eval_keys,
+        index=default_eval_idx if eval_keys else None,
+        format_func=lookup.get,
+        disabled=not eval_keys,
+    )
     if eval_key:
         try:
             data = dummy_metrics(eval_key) if mode == DEMO else metrics(MODELS / eval_key)
@@ -414,58 +758,92 @@ with tab_eval:
                 hist_df = load_history(eval_key)
                 if hist_df is not None and not hist_df.empty:
                     st.markdown("**Quá trình huấn luyện theo Epoch (Learning Curves)**")
+                    unfreeze_df = pd.DataFrame([{"epoch": 3.5, "Ghi chú": "Mở khóa backbone (Epoch 4)"}])
+                    rule = alt.Chart(unfreeze_df).mark_rule(
+                        color="#d97706", strokeDash=[5, 4], strokeWidth=1.8
+                    ).encode(x="epoch:Q", tooltip=["Ghi chú"])
                     hc1, hc2 = st.columns(2)
                     with hc1:
                         loss_m = hist_df.melt(id_vars=["epoch"], value_vars=["train_loss", "val_loss"],
                                               var_name="Tập", value_name="Loss")
+                        loss_chart = alt.Chart(loss_m).mark_line(point=True).encode(
+                            x=alt.X("epoch:Q", title="Epoch"),
+                            y=alt.Y("Loss:Q", title="Cross-Entropy Loss"),
+                            color=alt.Color("Tập:N", scale=alt.Scale(range=["#102e42", "#087f83"])),
+                            tooltip=["epoch", "Tập", alt.Tooltip("Loss:Q", format=".4f")],
+                        )
                         st.altair_chart(
-                            alt.Chart(loss_m).mark_line(point=True).encode(
-                                x=alt.X("epoch:Q", title="Epoch"),
-                                y=alt.Y("Loss:Q", title="Cross-Entropy Loss"),
-                                color="Tập:N",
-                                tooltip=["epoch", "Tập", alt.Tooltip("Loss:Q", format=".4f")],
-                            ).properties(height=260, title="Train vs Validation Loss"),
+                            (loss_chart + rule).properties(height=270, title="Train vs Validation Loss (vạch đứt: mở khóa backbone)"),
                             width="stretch",
                         )
                     with hc2:
                         f1_m = hist_df.melt(id_vars=["epoch"], value_vars=["train_macro_f1", "val_macro_f1"],
                                             var_name="Tập", value_name="Macro F1")
+                        f1_chart = alt.Chart(f1_m).mark_line(point=True).encode(
+                            x=alt.X("epoch:Q", title="Epoch"),
+                            y=alt.Y("Macro F1:Q", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
+                            color=alt.Color("Tập:N", scale=alt.Scale(range=["#102e42", "#087f83"])),
+                            tooltip=["epoch", "Tập", alt.Tooltip("Macro F1:Q", format=".2%")],
+                        )
                         st.altair_chart(
-                            alt.Chart(f1_m).mark_line(point=True).encode(
-                                x=alt.X("epoch:Q", title="Epoch"),
-                                y=alt.Y("Macro F1:Q", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
-                                color="Tập:N",
-                                tooltip=["epoch", "Tập", alt.Tooltip("Macro F1:Q", format=".2%")],
-                            ).properties(height=260, title="Train vs Validation Macro F1"),
+                            (f1_chart + rule).properties(height=270, title="Train vs Validation Macro F1 (vạch đứt: mở khóa backbone)"),
                             width="stretch",
                         )
 
 with tab_data:
-    st.subheader("Tập dữ liệu BRISC 2025 & Quy trình tiền xử lý")
+    st.subheader("Tập dữ liệu BRISC 2025, chống Data Leakage & Quy trình")
+    ds = bench_data["dataset"]
+    leak = ds["leakage_ablation"]
     st.markdown(
-        "**Quy trình:** Khám phá dữ liệu → Phân tích phân bố 4 lớp → Kiểm tra ảnh lỗi & trùng lặp → "
-        "Chia Train / Validation / Test (stratified, seed = 42) → Resize 224×224 → Chuẩn hóa ImageNet → "
-        "Data Augmentation chỉ trên Train → Class Weight cho Cross-Entropy Loss → Huấn luyện & so sánh 3 mô hình."
+        "**Quy trình:** EDA → Kiểm tra ảnh lỗi (**0**) & lọc **170 ảnh trùng** (50 MD5 + 120 pHash) → "
+        "Chia Stratified Train / Validation / Test (`seed = 42`) → Resize 224×224 → Chuẩn hóa ImageNet → "
+        "Data Augmentation chỉ trên Train → Cross-Entropy Loss + Class Weight → Huấn luyện & đánh giá công bằng 3 mô hình."
     )
-    split_dir = REPORTS / "data_split"
     m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Ảnh gốc BRISC 2025", "6.000")
-    m2.metric("Trùng lặp đã lọc / Lỗi", "170 / 0")
-    m3.metric("Ảnh sạch sử dụng", "5.830")
-    m4.metric("Train / Val / Test", "4.118 / 727 / 985")
+    m1.metric("Ảnh gốc", f"{ds['raw_total']:,}".replace(",", "."), "BRISC 2025")
+    m2.metric("Trùng / Lỗi", f"{ds['duplicates_removed']} / {ds['error_images']}", "50 MD5 · 120 pHash")
+    m3.metric("Ảnh sạch", f"{ds['clean_total']:,}".replace(",", "."), "97,2% giữ lại")
+    m4.metric("Tập Test sạch", f"{ds['splits']['test']}", "Train 4.118 · Val 727")
 
-    d1, d2 = st.columns([1.2, 1])
+    st.warning(
+        f"**Phát hiện & xử lý Data Leakage ({ds['leakage_train_test_pairs']} cặp trùng xuyên Train–Test):** "
+        f"Thí nghiệm đối chứng trên **{leak['model']}** cho thấy trước khi lọc trùng, Accuracy đạt ảo "
+        f"**{leak['before_dedup_acc']:.2%}** (Macro F1 {leak['before_dedup_f1']:.2%}); sau khi loại bỏ triệt để "
+        f"rò rỉ dữ liệu, kết quả thực chất là **{leak['after_dedup_acc']:.2%}** (Macro F1 {leak['after_dedup_f1']:.2%}) "
+        f"— loại bỏ **+{leak['inflation_pp']:.2f} điểm %** sai lệch lạc quan."
+    )
+
+    d1, d2 = st.columns([1.1, 1.15])
+    split_dir = REPORTS / "data_split"
     dist_img = split_dir / "class_distribution.png"
-    dist_csv = split_dir / "class_distribution.csv"
     with d1:
         if dist_img.is_file():
-            st.image(str(dist_img), caption="Phân bố 4 lớp trên BRISC 2025", width="stretch")
+            st.image(str(dist_img), caption="Phân bố 4 lớp trên tập BRISC 2025", width="stretch")
     with d2:
-        if dist_csv.is_file():
-            st.markdown("**Bảng phân bố số lượng ảnh gốc theo lớp**")
-            st.dataframe(pd.read_csv(dist_csv), hide_index=True, width="stretch")
-        st.markdown(
-            "- **Thứ tự nhãn thống nhất:** `glioma` (0), `meningioma` (1), `no_tumor` (2), `pituitary` (3)\n"
-            "- **Augmentation (chỉ tập Train):** RandomResizedCrop (80–100%), lật ngang, xoay ±15°, dịch 5%, sáng/tương phản ±20%\n"
-            "- **Tối ưu hóa:** Adam (ResNet50, EfficientNetB0) & AdamW (Swin-Tiny) với Cross-Entropy Loss có Class Weight"
+        st.markdown("**Bảng phân chia 5.830 ảnh sạch & trọng số lớp (Class Weights)**")
+        st.dataframe(
+            pd.DataFrame([
+                {
+                    "Lớp": c["label"],
+                    "Tiếng Việt": LABEL_META.get(c["label"], {}).get("vi", ""),
+                    "Gốc": c["raw"],
+                    "Trùng lọc": c["dup"],
+                    "Train": c["train"],
+                    "Val": c["val"],
+                    "Test": c["test"],
+                    "Class Weight": f"{c['weight']:.4f}",
+                }
+                for c in ds["classes"]
+            ]),
+            hide_index=True,
+            width="stretch",
         )
+        st.markdown(
+            "- **Thứ tự nhãn thống nhất:** `0: Glioma`, `1: Meningioma`, `2: No Tumor`, `3: Pituitary Tumor`\n"
+            "- **Augmentation (chỉ tập Train):** RandomResizedCrop (80–100%), lật ngang, xoay ±15°, dịch 5%, sáng/tương phản ±20%\n"
+            "- **Tối ưu hóa:** Adam (ResNet50, EfficientNetB0) & AdamW (Swin-Tiny) · 3 epoch đầu đóng băng backbone, từ epoch 4 fine-tune toàn mạng."
+        )
+
+    st.divider()
+    st.subheader("Nhóm thực hiện (Đại học Nông Lâm TP.HCM · Data Mining)")
+    st.dataframe(TEAM_MEMBERS, hide_index=True, width="stretch")

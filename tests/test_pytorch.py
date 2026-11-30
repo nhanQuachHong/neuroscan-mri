@@ -1,5 +1,6 @@
 """Check the PyTorch API with temporary random weights, not trained MRI weights."""
 import asyncio
+import base64
 import importlib.util
 import io
 import json
@@ -14,7 +15,7 @@ from PIL import Image
 from src import app, server
 
 
-async def post_image(path, payload):
+async def post_image(path, payload, query=""):
     messages = []
 
     async def receive():
@@ -25,7 +26,7 @@ async def post_image(path, payload):
 
     scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
              "http_version": "1.1", "method": "POST", "scheme": "http",
-             "path": path, "raw_path": path.encode(), "query_string": b"",
+             "path": path, "raw_path": path.encode(), "query_string": query.encode(),
              "root_path": "", "headers": [], "client": ("127.0.0.1", 1),
              "server": ("127.0.0.1", 8002)}
     await server.api(scope, receive, send)
@@ -94,6 +95,40 @@ class PyTorchApiTest(unittest.TestCase):
                                    expected, atol=1e-5, rtol=1e-4)
         self.assertAlmostEqual(sum(probabilities.values()), 1)
 
+    def _assert_gradcam_response(self, status, result):
+        self.assertEqual(status, 200, result)
+        self.assertEqual(result["mode"], "real")
+        self.assertIn("Grad-CAM", result["method"])
+        for field in ("heatmap_data_url", "overlay_data_url", "preview_data_url"):
+            url = result[field]
+            self.assertTrue(url.startswith("data:image/png;base64,"), field)
+            raw = base64.b64decode(url.split(",", 1)[1])
+            with Image.open(io.BytesIO(raw)) as im:
+                self.assertEqual(im.size, (224, 224))
+
+    def test_gradcam_explain_and_post_explain_parity(self):
+        from torchvision import transforms
+        status, result = asyncio.run(post_image("/api/explain/resnet50", self.payload))
+        self._assert_gradcam_response(status, result)
+        self.assertIn(result["target_label"], self.config["labels"])
+
+        status_idx, result_idx = asyncio.run(post_image("/api/explain/resnet50", self.payload, query="class_idx=1"))
+        self._assert_gradcam_response(status_idx, result_idx)
+        self.assertEqual(result_idx["target_index"], 1)
+        self.assertEqual(result_idx["target_label"], self.config["labels"][1])
+
+        transform = transforms.Compose([
+            transforms.Resize((224, 224), interpolation=transforms.InterpolationMode.BILINEAR),
+            transforms.ToTensor(), transforms.Normalize(self.config["mean"], self.config["std"])])
+        tensor = transform(self.image).unsqueeze(0)
+        with self.torch.inference_mode():
+            expected = self.reference(tensor).softmax(dim=1)[0].numpy()
+        p_status, pred = asyncio.run(post_image("/api/predict/resnet50", self.payload))
+        self.assertEqual(p_status, 200, pred)
+        probs = {row["label"]: row["probability"] for row in pred["ranked"]}
+        np.testing.assert_allclose([probs[label] for label in self.config["labels"]],
+                                   expected, atol=1e-5, rtol=1e-4)
+
     def test_corrupt_image_is_rejected(self):
         status, result = asyncio.run(post_image("/api/predict/resnet50", b"broken"))
         self.assertEqual(status, 422, result)
@@ -146,8 +181,12 @@ class PyTorchApiTest(unittest.TestCase):
             load_model.cache_clear()
             with patch.object(app, "MODELS", root):
                 status, result = asyncio.run(post_image("/api/compare", self.payload))
+                eff_status, eff_cam = asyncio.run(post_image("/api/explain/efficientnet_b0", self.payload))
+                swin_status, swin_cam = asyncio.run(post_image("/api/explain/swin", self.payload))
             load_model.cache_clear()
             self.assertEqual(status, 200, result)
+            self._assert_gradcam_response(eff_status, eff_cam)
+            self._assert_gradcam_response(swin_status, swin_cam)
             self.assertEqual(len(result["results"]), 3)
             for row in result["results"]:
                 self.assertNotIn("error", row)

@@ -1,10 +1,11 @@
 """FastAPI service for the NeuroScan web frontend."""
+import base64
 import re
 from io import BytesIO
 
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.concurrency import run_in_threadpool
 
@@ -41,6 +42,32 @@ def home():
 @api.get("/integration.js", include_in_schema=False)
 def javascript():
     return FileResponse(WEB / "integration.js", media_type="text/javascript")
+
+
+@api.get("/styles.css", include_in_schema=False)
+def stylesheet():
+    return FileResponse(WEB / "styles.css", media_type="text/css")
+
+
+@api.get("/api/benchmarks")
+def get_benchmarks():
+    return core.benchmarks()
+
+
+@api.get("/api/samples")
+def list_samples():
+    return {"samples": core.demo_samples()}
+
+
+@api.get("/api/samples/{sample_id}")
+def get_sample(sample_id: str):
+    try:
+        data, mime = core.sample_payload(sample_id)
+        return Response(data, media_type=mime, headers={"Cache-Control": "no-store"})
+    except FileNotFoundError:
+        return problem(404, "Không tìm thấy ảnh mẫu.")
+    except ValueError as exc:
+        return problem(400, str(exc))
 
 
 @api.get("/api/models")
@@ -154,3 +181,41 @@ async def preview(model_id: str, request: Request):
                         headers={"Cache-Control": "no-store"})
     except Exception:
         return problem(422, "Không thể đọc hoặc tiền xử lý ảnh.")
+
+
+@api.post("/api/explain/{model_id}")
+async def explain_model(
+    model_id: str,
+    request: Request,
+    class_idx: int | None = Query(default=None, ge=0, le=3),
+):
+    model = model_for(model_id)
+    if not model or not model["ready"]:
+        return problem(409, model["error"] if model else "Chưa tìm thấy mô hình.")
+    payload = await image_body(request)
+    if payload is None:
+        return problem(413, "Ảnh rỗng hoặc vượt quá 10 MB.")
+
+    def run_explain():
+        res = core.explain(core.MODELS / model["id"], payload, class_idx=class_idx)
+        return {
+            "mode": res["mode"],
+            "model": res["model"],
+            "method": res["method"],
+            "target_index": res["target_index"],
+            "target_label": res["target_label"],
+            "explain_ms": res["explain_ms"],
+            "ranked": res["ranked"],
+            "heatmap_data_url": "data:image/png;base64," + base64.b64encode(res["heatmap_png"]).decode("ascii"),
+            "overlay_data_url": "data:image/png;base64," + base64.b64encode(res["overlay_png"]).decode("ascii"),
+            "preview_data_url": "data:image/png;base64," + base64.b64encode(res["preview_png"]).decode("ascii"),
+        }
+
+    try:
+        return await run_in_threadpool(run_explain)
+    except ImportError:
+        return problem(503, "Thiếu thư viện chạy mô hình. Xem README.md.")
+    except ValueError as exc:
+        return problem(422, str(exc))
+    except Exception as exc:
+        return problem(422, f"Không tạo được Grad-CAM: {exc}")

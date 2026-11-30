@@ -65,20 +65,24 @@ Cả 3 mô hình đều sử dụng trọng số pretrained ImageNet (đóng bă
 
 Dự án cung cấp hai giao diện chạy trên cùng lõi suy luận PyTorch/ONNX ([src/app.py](src/app.py), [src/torch_backend.py](src/torch_backend.py)):
 
-1. **Ứng dụng Streamlit** (`streamlit_app.py`) — gồm 4 tab trực quan:
-   - **Phân tích & Dự đoán:** tải ảnh MRI (JPG/PNG tối đa 10 MB), xem ảnh gốc và ảnh sau tiền xử lý 224×224, hiển thị lớp dự đoán, độ tin cậy (%), thời gian dự đoán (ms), **Top-3** xác suất và xuất kết quả JSON.
-   - **So sánh 3 mô hình:** chạy đồng thời ResNet50, EfficientNetB0 và Swin Transformer trên cùng một ảnh kèm bảng đối chiếu và biểu đồ cột xác suất 4 lớp.
-   - **Đánh giá & Hiệu quả tính toán:** bảng & biểu đồ so sánh Accuracy, Precision/Recall/F1 Macro, thời gian train, tốc độ dự đoán, số tham số; **Heatmap Confusion Matrix** (số lượng + % theo hàng); chỉ số từng lớp và **Learning Curves** theo epoch.
-   - **Dữ liệu & Quy trình:** thống kê làm sạch BRISC 2025 và biểu đồ phân bố 4 lớp.
-2. **NeuroScan Web Studio + FastAPI** (`src/server.py`, `src/web/`) — giao diện web độc lập kèm REST API (Swagger UI tại `/docs`):
+1. **Ứng dụng Streamlit** (`streamlit_app.py`, giao diện sáng y khoa tại `.streamlit/config.toml`) — gồm 4 tab trực quan:
+   - **Phân tích & Grad-CAM:** tải ảnh MRI (JPG/PNG tối đa 10 MB) hoặc chọn nhanh ảnh mẫu Test BRISC 2025, xem song song ảnh gốc & ảnh sau tiền xử lý 224×224, hiển thị nhãn tiếng Anh/tiếng Việt, mô tả lâm sàng, badge độ tin cậy, **Top-3** xác suất, **bản đồ giải thích Grad-CAM** có thanh chỉnh độ mờ (0–100%) và tải JSON / PNG lớp phủ.
+   - **So sánh 3 mô hình:** chạy đồng thời ResNet50, EfficientNetB0 và Swin Transformer trên cùng ảnh kèm **cảnh báo đồng thuận / bất đồng**, bảng đối chiếu và biểu đồ cột xác suất 4 lớp.
+   - **Đánh giá & Đối chứng:** bảng & biểu đồ so sánh Accuracy, Precision/Recall/F1 Macro, thời gian train, tốc độ dự đoán, số tham số; **đối chứng Pretrained vs. From Scratch (60 epoch)**; **Heatmap Confusion Matrix**; chỉ số từng lớp và **Learning Curves** có mốc mở khóa backbone (Epoch 3,5).
+   - **Dữ liệu & Quy trình:** thống kê làm sạch BRISC 2025, đối chứng **Data Leakage (`98,70% → 95,43%`)**, bảng phân chia 5.830 ảnh sạch + Class Weight và biểu đồ phân bố 4 lớp.
+2. **NeuroScan Web Studio + FastAPI** (`src/server.py`, `src/web/`) — giao diện web độc lập tách module (`index.html`, `styles.css`, `integration.js`) tự động bật chế độ mô hình thật khi có checkpoint, hỗ trợ **Grad-CAM thời gian thực**, nhật ký phiên tạm thời (in-memory), phiếu in/PDF và REST API (Swagger UI tại `/docs`):
 
 | Endpoint | Phương thức | Mô tả |
 | --- | :---: | --- |
 | `/api/models` | `GET` | Danh sách mô hình và trạng thái sẵn sàng trong `models/` |
 | `/api/predict/{model_id}` | `POST` | Suy luận 1 ảnh JPG/PNG, trả về xác suất 4 lớp và `inference_ms` |
+| `/api/explain/{model_id}` | `POST` | Tính **Grad-CAM** cho mô hình PyTorch (tùy chọn `?class_idx=0..3`), trả về PNG heatmap/overlay base64 |
 | `/api/compare` | `POST` | Chạy đối chiếu tối đa 3 mô hình trên cùng một ảnh |
 | `/api/metrics` | `GET` | Tổng hợp chỉ số Test và hiệu quả tính toán của các mô hình |
 | `/api/metrics/{model_id}` | `GET` | Chi tiết Confusion Matrix, chỉ số từng lớp và thông số hiệu năng |
+| `/api/benchmarks` | `GET` | Dữ liệu đối chứng Pretrained vs. From Scratch, Learning Curves và thống kê BRISC 2025 |
+| `/api/samples` | `GET` | Danh sách ảnh MRI mẫu cục bộ trong `data/demo_samples/` (nếu có) |
+| `/api/samples/{sample_id}` | `GET` | Tải nội dung 1 ảnh MRI mẫu cục bộ để demo nhanh |
 | `/api/preview/{model_id}` | `POST` | Trả về ảnh PNG sau bước resize tiền xử lý của mô hình |
 
 ---

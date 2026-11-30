@@ -52,6 +52,17 @@ class ApiSmokeTest(unittest.TestCase):
         self.assertEqual(self.client.get("/api/health").json(), {"status": "ok"})
         self.assertEqual(self.client.get("/").status_code, 200)
         self.assertEqual(self.client.get("/integration.js").status_code, 200)
+        css = self.client.get("/styles.css")
+        self.assertEqual(css.status_code, 200)
+        self.assertIn("text/css", css.headers["content-type"])
+        bench = self.client.get("/api/benchmarks")
+        self.assertEqual(bench.status_code, 200)
+        bench_data = bench.json()
+        for key in ("pretrained", "from_scratch", "histories", "dataset", "label_meta"):
+            self.assertIn(key, bench_data)
+        samples = self.client.get("/api/samples")
+        self.assertEqual(samples.status_code, 200)
+        self.assertIn("samples", samples.json())
         self.assertEqual(self.client.post("/api/predict/resnet50", content=self.image("PNG")).status_code, 409)
         self.assertEqual(self.client.get("/api/metrics").json(), {"models": []})
 
@@ -70,6 +81,9 @@ class ApiSmokeTest(unittest.TestCase):
         resized = self.client.post("/api/preview/resnet50", content=png)
         self.assertEqual(resized.status_code, 200)
         self.assertEqual(Image.open(io.BytesIO(resized.content)).size, (2, 2))
+        explain_onnx = self.client.post("/api/explain/resnet50", content=png)
+        self.assertEqual(explain_onnx.status_code, 422)
+        self.assertIn("Grad-CAM", explain_onnx.json()["error"])
         rows = self.client.post("/api/compare", content=png).json()["results"]
         self.assertEqual(len(rows), 3)
         self.assertEqual(sum("error" in row for row in rows), 2)

@@ -14,8 +14,33 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 WEB = Path(__file__).resolve().parent / "web"
 MODELS = ROOT / "models"
+REPORTS = ROOT / "reports"
+DEMO_SAMPLES = ROOT / "data" / "demo_samples"
 LABELS = ("Glioma", "Meningioma", "Pituitary Tumor", "No Tumor")
 MAX_BYTES = 10 * 1024 * 1024
+
+LABEL_META = {
+    "Glioma": {
+        "vi": "U thần kinh đệm",
+        "severity": "tumor",
+        "note": "Khối u xuất phát từ tế bào thần kinh đệm, thường có biên thâm nhiễm không đều trên lát cắt T1.",
+    },
+    "Meningioma": {
+        "vi": "U màng não",
+        "severity": "tumor",
+        "note": "Khối u bám màng não, thường nằm sát rìa vỏ sọ; các ca kích thước nhỏ dễ nhầm với mô lành.",
+    },
+    "Pituitary Tumor": {
+        "vi": "U tuyến yên",
+        "severity": "tumor",
+        "note": "Khối u khu trú vùng hố yên (sella turcica), thường quan sát rõ nhất trên lát cắt Sagittal và Coronal.",
+    },
+    "No Tumor": {
+        "vi": "Không phát hiện khối u",
+        "severity": "normal",
+        "note": "Không ghi nhận tín hiệu khối choán chỗ bất thường trên lát cắt MRI hiện tại.",
+    },
+}
 
 
 def read_json(path):
@@ -162,6 +187,201 @@ def predict(folder, payload):
             "ranked": [{"label": k, "probability": v} for k, v in ranked]}
 
 
+def _turbo_colormap(cam):
+    """Map [0, 1] activation array to smooth blue->cyan->yellow->red RGB uint8."""
+    import numpy as np
+    t = np.clip(cam, 0.0, 1.0)
+    stops = np.array([0.0, 0.25, 0.5, 0.75, 1.0], dtype=np.float32)
+    r = np.interp(t, stops, [16, 20, 96, 245, 220])
+    g = np.interp(t, stops, [46, 150, 210, 185, 38])
+    b = np.interp(t, stops, [120, 215, 130, 35, 38])
+    return np.stack([r, g, b], axis=-1).astype(np.uint8)
+
+
+def explain(folder, payload, class_idx=None):
+    """Compute Grad-CAM heatmap PNG, blended overlay PNG, and prediction for a PyTorch model."""
+    import numpy as np
+    from PIL import Image
+
+    c = config_for(folder)
+    if not c.get("architecture"):
+        raise ValueError("Grad-CAM chỉ hỗ trợ checkpoint PyTorch (.pth), không hỗ trợ ONNX.")
+    arr = preprocess(payload, c)
+    base_img = resized_image(payload, c).convert("RGB")
+    from src.torch_backend import gradcam, load_model
+
+    model = folder / "model.pth"
+    network = load_model(str(model), model.stat().st_mtime_ns, c["architecture"])
+    if class_idx is not None and not (0 <= int(class_idx) < len(c["labels"])):
+        raise ValueError("class_idx phải nằm trong khoảng 0..3.")
+    started = time.perf_counter()
+    out, cam, used_idx, method_name = gradcam(network, arr, c["architecture"], class_idx=class_idx)
+    elapsed = (time.perf_counter() - started) * 1000
+
+    out = out.reshape(4)
+    if c["output_type"] == "logits":
+        out = np.exp(out - out.max())
+        out /= out.sum()
+    ranked = sorted(zip(c["labels"], out.tolist()), key=lambda p: p[1], reverse=True)
+
+    rgb_heat = _turbo_colormap(cam)
+    # Alpha scales smoothly so cold background stays transparent while hotspots glow clearly
+    alpha = np.clip((cam - 0.12) / 0.88, 0.0, 1.0)
+    alpha_u8 = (np.power(alpha, 0.85) * 230).astype(np.uint8)
+    rgba_heat = np.dstack([rgb_heat, alpha_u8])
+    heat_img = Image.fromarray(rgba_heat, mode="RGBA")
+
+    base_arr = np.asarray(base_img, dtype=np.float32)
+    blend_alpha = (alpha[..., None] * 0.58)
+    overlay_arr = np.clip(base_arr * (1.0 - blend_alpha) + rgb_heat.astype(np.float32) * blend_alpha, 0, 255).astype(np.uint8)
+    overlay_img = Image.fromarray(overlay_arr, mode="RGB")
+
+    def to_png(im):
+        buf = BytesIO()
+        im.save(buf, "PNG")
+        return buf.getvalue()
+
+    return {
+        "mode": "real",
+        "model": c.get("name") or folder.name,
+        "method": method_name,
+        "target_index": used_idx,
+        "target_label": c["labels"][used_idx],
+        "explain_ms": round(elapsed, 2),
+        "ranked": [{"label": k, "probability": v} for k, v in ranked],
+        "heatmap_png": to_png(heat_img),
+        "overlay_png": to_png(overlay_img),
+        "preview_png": to_png(base_img),
+    }
+
+
+def demo_samples():
+    """List curated local MRI sample images inside data/demo_samples (if present)."""
+    if not DEMO_SAMPLES.is_dir():
+        return []
+    items = []
+    meta_hints = {
+        "glioma": ("Glioma · Axial", "Ảnh mẫu Test BRISC 2025 (512×512)"),
+        "meningioma": ("Meningioma · Ca khó (00487)", "Swin-Tiny 100% đúng · ResNet50 đoán nhầm No Tumor"),
+        "no_tumor": ("No Tumor · Coronal", "Ảnh mẫu không u (216×369)"),
+        "pituitary": ("Pituitary · Sagittal", "Ảnh mẫu u tuyến yên (512×512)"),
+    }
+    for path in sorted(DEMO_SAMPLES.iterdir()):
+        if not path.is_file() or path.suffix.lower() not in (".jpg", ".jpeg", ".png"):
+            continue
+        if not re.fullmatch(r"[A-Za-z0-9._-]+", path.name):
+            continue
+        low = path.name.lower()
+        title, subtitle = path.stem, "Ảnh mẫu BRISC 2025"
+        for key, (t, s) in meta_hints.items():
+            if key in low:
+                title, subtitle = t, s
+                break
+        items.append({"id": path.name, "title": title, "subtitle": subtitle, "bytes": path.stat().st_size})
+    return items
+
+
+def sample_payload(sample_id):
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", sample_id):
+        raise ValueError("Tên ảnh mẫu không hợp lệ.")
+    path = (DEMO_SAMPLES / sample_id).resolve()
+    if path.parent != DEMO_SAMPLES.resolve() or not path.is_file():
+        raise FileNotFoundError("Không tìm thấy ảnh mẫu.")
+    return path.read_bytes(), "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
+
+
+def benchmarks():
+    """Return full Pretrained vs. From Scratch benchmarks, learning curves, and dataset stats."""
+    specs = [
+        ("resnet50", "ResNet50", "resnet50"),
+        ("efficientnet_b0", "EfficientNetB0", "efficientnet_b0"),
+        ("swin", "Swin Transformer", "swin_tiny"),
+    ]
+    pretrained_rows, scratch_rows, histories = [], [], {}
+
+    def summarize(path, model_id, display_name, mode_name):
+        if not path.is_file():
+            return None
+        d = read_json(path)
+        return {
+            "id": model_id,
+            "model": display_name,
+            "mode": mode_name,
+            "accuracy": d.get("accuracy"),
+            "precision_macro": d.get("precision_macro"),
+            "recall_macro": d.get("recall_macro"),
+            "f1_macro": d.get("f1_macro"),
+            "epochs_run": d.get("epochs_run"),
+            "best_epoch": d.get("best_epoch"),
+            "best_val_macro_f1": d.get("best_val_macro_f1"),
+            "train_time_sec": d.get("train_time_sec"),
+            "inference_ms_single": d.get("inference_ms_per_image_single"),
+            "num_params_million": d.get("num_params_million"),
+            "device": d.get("device", "Tesla T4"),
+        }
+
+    for model_id, display_name, report_key in specs:
+        p_row = summarize(REPORTS / "pretrained" / report_key / f"{report_key}_metrics.json",
+                          model_id, display_name, "pretrained")
+        if p_row:
+            pretrained_rows.append(p_row)
+        s_row = summarize(REPORTS / "from_scratch" / report_key / f"{report_key}_metrics.json",
+                          model_id, display_name, "from_scratch")
+        if s_row:
+            scratch_rows.append(s_row)
+        h_path = REPORTS / "pretrained" / report_key / f"{report_key}_history.json"
+        if h_path.is_file():
+            raw_h = read_json(h_path)
+            histories[model_id] = {
+                "model": display_name,
+                "best_epoch": p_row["best_epoch"] if p_row else None,
+                "epochs": [
+                    {
+                        "epoch": e["epoch"],
+                        "stage": e.get("stage", "full"),
+                        "train_loss": round(float(e["train_loss"]), 4),
+                        "val_loss": round(float(e["val_loss"]), 4),
+                        "val_macro_f1": round(float(e["val_macro_f1"]), 4),
+                    }
+                    for e in raw_h
+                ],
+            }
+
+    dataset = {
+        "name": "BRISC 2025",
+        "raw_total": 6000,
+        "error_images": 0,
+        "duplicates_removed": 170,
+        "duplicates_md5": 50,
+        "duplicates_phash": 120,
+        "leakage_train_test_pairs": 105,
+        "clean_total": 5830,
+        "splits": {"train": 4118, "val": 727, "test": 985},
+        "imbalance_ratio_train": 1.356,
+        "leakage_ablation": {
+            "model": "ResNet50",
+            "before_dedup_acc": 0.9870,
+            "before_dedup_f1": 0.9883,
+            "after_dedup_acc": 0.9543,
+            "after_dedup_f1": 0.9465,
+            "inflation_pp": 3.27,
+        },
+        "classes": [
+            {"label": "Glioma", "raw": 1401, "dup": 4, "train": 972, "val": 172, "test": 253, "weight": 1.0592},
+            {"label": "Meningioma", "raw": 1635, "dup": 129, "train": 1030, "val": 182, "test": 294, "weight": 0.9995},
+            {"label": "No Tumor", "raw": 1207, "dup": 13, "train": 898, "val": 158, "test": 138, "weight": 1.1464},
+            {"label": "Pituitary Tumor", "raw": 1757, "dup": 24, "train": 1218, "val": 215, "test": 300, "weight": 0.8452},
+        ],
+    }
+    return {
+        "pretrained": pretrained_rows,
+        "from_scratch": scratch_rows,
+        "histories": histories,
+        "dataset": dataset,
+        "label_meta": LABEL_META,
+    }
+
+
 def metrics(folder):
     d = read_json(folder / "metrics.json")
     m = d["confusion_matrix"]
@@ -220,9 +440,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
-        if path in ("/", "/integration.js"):
-            file = "index.html" if path == "/" else "integration.js"
-            mime = "text/html" if path == "/" else "text/javascript"
+        if path in ("/", "/integration.js", "/styles.css"):
+            file = "index.html" if path == "/" else path.lstrip("/")
+            mime = "text/html" if path == "/" else "text/css" if path.endswith(".css") else "text/javascript"
             return self.respond(200, (WEB / file).read_bytes(), mime + "; charset=utf-8")
         if path == "/api/models":
             return self.respond(200, {"models": registry()})
