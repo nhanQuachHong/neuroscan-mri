@@ -150,7 +150,6 @@ aside {
 
 .dot.ok { background: #34d399; box-shadow: 0 0 6px rgba(52, 211, 153, 0.6); }
 .dot.warn { background: #fbbf24; }
-.dot.demo { background: #38bdf8; }
 
 .sidefoot {
   margin-top: auto;

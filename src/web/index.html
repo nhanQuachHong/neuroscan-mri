@@ -20,7 +20,7 @@
     <div class="side-models">
       <div class="side-models-title">Trạng thái mô hình</div>
       <div id="side-model-list">
-        <div class="model-chip"><span><i class="dot demo"></i>Đang kiểm tra…</span></div>
+        <div class="model-chip"><span class="model-chip-name"><i class="dot warn"></i>Đang kiểm tra…</span></div>
       </div>
     </div>
 
@@ -43,13 +43,7 @@
         <h1 id="title">Phân tích ảnh MRI não</h1>
         <p id="subtitle">Tải ảnh MRI T1, chạy suy luận trực tiếp và quan sát bản đồ chú ý Grad-CAM.</p>
       </div>
-      <label class="badge">
-        Chế độ
-        <select id="mode" aria-label="Chế độ chạy">
-          <option value="demo">Minh họa</option>
-          <option value="real">Mô hình thật</option>
-        </select>
-      </label>
+      <span class="badge" id="live-badge">● Đang kết nối backend…</span>
     </div>
 
     <div class="notice" id="notice">
@@ -119,21 +113,18 @@
             <div id="preset-list" class="preset-list"></div>
           </div>
 
-          <div id="demo-sample-row" style="display:flex;justify-content:space-between;align-items:center;margin-top:8px">
-            <button class="link-btn" id="sample" type="button">Dùng hình mô phỏng</button>
-            <button class="link-btn" id="reset-demo" type="button">Xóa ảnh</button>
+          <div id="clear-row" style="display:flex;justify-content:flex-end;margin-top:8px" hidden>
+            <button class="link-btn" id="reset-alt" type="button">Xóa ảnh</button>
           </div>
 
           <div class="settings">
             <label for="model">Mô hình phân loại</label>
             <select id="model">
-              <option>EfficientNetB0</option>
-              <option>ResNet50</option>
-              <option>Swin Transformer</option>
+              <option value="">Đang tải mô hình…</option>
             </select>
           </div>
 
-          <button id="run" class="btn primary wide" type="button" disabled>Chạy dự đoán →</button>
+          <button id="run" class="btn primary wide" type="button" disabled>Chạy dự đoán &amp; Grad-CAM →</button>
           <p class="subtle" id="run-info" role="status" style="margin-top:9px"></p>
         </div>
 

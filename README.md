@@ -70,7 +70,7 @@ Dự án cung cấp hai giao diện chạy trên cùng lõi suy luận PyTorch/O
    - **So sánh 3 mô hình:** chạy đồng thời ResNet50, EfficientNetB0 và Swin Transformer trên cùng ảnh kèm **cảnh báo đồng thuận / bất đồng**, bảng đối chiếu và biểu đồ cột xác suất 4 lớp.
    - **Đánh giá & Đối chứng:** bảng & biểu đồ so sánh Accuracy, Precision/Recall/F1 Macro, thời gian train, tốc độ dự đoán, số tham số; **đối chứng Pretrained vs. From Scratch (60 epoch)**; **Heatmap Confusion Matrix**; chỉ số từng lớp và **Learning Curves** có mốc mở khóa backbone (Epoch 3,5).
    - **Dữ liệu & Quy trình:** thống kê làm sạch BRISC 2025, đối chứng **Data Leakage (`98,70% → 95,43%`)**, bảng phân chia 5.830 ảnh sạch + Class Weight và biểu đồ phân bố 4 lớp.
-2. **NeuroScan Web Studio + FastAPI** (`src/server.py`, `src/web/`) — giao diện web độc lập tách module (`index.html`, `styles.css`, `integration.js`) tự động bật chế độ mô hình thật khi có checkpoint, hỗ trợ **Grad-CAM thời gian thực**, nhật ký phiên tạm thời (in-memory), phiếu in/PDF và REST API (Swagger UI tại `/docs`):
+2. **NeuroScan Web Studio + FastAPI** (`src/server.py`, `src/web/`) — giao diện web độc lập tách module (`index.html`, `styles.css`, `integration.js`) chạy suy luận trực tiếp trên mô hình thật, hỗ trợ **Grad-CAM thời gian thực**, nhật ký phiên tạm thời (in-memory), phiếu in/PDF và REST API (Swagger UI tại `/docs`):
 
 | Endpoint | Phương thức | Mô tả |
 | --- | :---: | --- |
@@ -150,7 +150,7 @@ models/swin/model.pth              # từ swin_tiny_best.pth
   ```sh
   python -m src.app --verify-models
   ```
-- Nếu chưa có trọng số `.pth`, cả hai ứng dụng vẫn mở được ở chế độ **Minh họa (dummy)** để xem giao diện mà không báo lỗi.
+- Nếu thiếu file trọng số `.pth`, giao diện vẫn hiển thị đầy đủ kết quả đánh giá/đối chứng từ `reports/` và thông báo rõ mô hình nào chưa có checkpoint cục bộ.
 - Lõi suy luận cũng hỗ trợ mô hình định dạng **ONNX** (`model.onnx` + `model_config.json` theo mẫu trong `models/templates/`).
 
 ### 3. Chạy ứng dụng

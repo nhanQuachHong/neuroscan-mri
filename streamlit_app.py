@@ -1,4 +1,4 @@
-"""NeuroScan Streamlit demo: full proposal-aligned MRI brain tumor classification app with Grad-CAM XAI."""
+"""NeuroScan Streamlit app: MRI brain tumor classification with live PyTorch inference and Grad-CAM XAI."""
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -7,7 +7,7 @@ import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 
 from src.app import (
     LABEL_META,
@@ -26,9 +26,6 @@ from src.app import (
     sample_payload,
 )
 
-DUMMY_MODELS = ("Swin Transformer", "EfficientNetB0", "ResNet50")
-DEMO = "Minh họa (dummy)"
-REAL = "Mô hình thật"
 HISTORY_MAP = {
     "resnet50": REPORTS / "pretrained/resnet50/resnet50_history.json",
     "efficientnet_b0": REPORTS / "pretrained/efficientnet_b0/efficientnet_b0_history.json",
@@ -130,52 +127,6 @@ st.markdown(
 )
 
 
-def sample_bytes():
-    im = Image.new("L", (224, 224), 16)
-    draw = ImageDraw.Draw(im)
-    for offset in range(0, 72, 9):
-        draw.ellipse((23 + offset, 10 + offset, 201 - offset, 196 - offset),
-                     outline=65 + offset, width=2)
-    draw.text((35, 205), "HINH MO PHONG - KHONG PHAI MRI", fill=220)
-    buffer = BytesIO()
-    im.save(buffer, format="PNG")
-    return buffer.getvalue()
-
-
-def dummy_prediction(model, payload):
-    seed = int.from_bytes(sha256(model.encode() + payload).digest()[:8], "big")
-    p = np.random.default_rng(seed).dirichlet(np.ones(4) * 0.8)
-    return {
-        "mode": "dummy",
-        "model": model,
-        "inference_ms": round(float(np.random.default_rng(seed).uniform(8, 25)), 2),
-        "ranked": sorted(
-            [{"label": name, "probability": float(score)} for name, score in zip(LABELS, p)],
-            key=lambda r: r["probability"],
-            reverse=True,
-        ),
-    }
-
-
-def dummy_metrics(model):
-    offset = DUMMY_MODELS.index(model)
-    diag, n = 92 - offset * 4, 100
-    m = [[diag if i == j else n - diag if j == (i + 1) % 4 else 0
-          for j in range(4)] for i in range(4)]
-    per_class = [
-        {"label": LABELS[i], "precision": diag / n, "recall": diag / n, "f1": diag / n, "support": n}
-        for i in range(4)
-    ]
-    return {
-        "labels": LABELS,
-        "confusion_matrix": m,
-        "test_set_id": "Ví dụ giả lập",
-        "samples": 400,
-        "scores": dict.fromkeys(("Accuracy", "Precision Macro", "Recall Macro", "F1-Score Macro"), diag / n),
-        "per_class": per_class,
-    }
-
-
 def read_image(payload):
     if not 0 < len(payload) <= MAX_BYTES:
         raise ValueError("Ảnh phải có dung lượng tối đa 10 MB.")
@@ -248,24 +199,19 @@ def load_history(model_id):
     return None
 
 
-real_entries = registry()
-real_ready_count = sum(1 for m in real_entries if m["ready"])
-default_index = 1 if real_ready_count > 0 else 0
+entries = registry()
+ready_count = sum(1 for m in entries if m["ready"])
 bench_data = benchmarks()
 local_sample_list = demo_samples()
 
 with st.sidebar:
-    st.header("Cấu hình hệ thống")
-    mode = st.radio("Chế độ chạy", (DEMO, REAL), index=default_index)
-    if mode == REAL:
-        st.caption(f"Checkpoint sẵn sàng: **{real_ready_count}/{len(real_entries)}**")
-        for item in real_entries:
-            if item["ready"]:
-                st.success(f"{item['name']}: Sẵn sàng")
-            else:
-                st.warning(f"{item['name']}: {item['error']}")
-    else:
-        st.info("Chế độ minh họa dùng điểm giả lập, không cần checkpoint.")
+    st.header("Trạng thái mô hình")
+    st.caption(f"Checkpoint sẵn sàng: **{ready_count}/{len(entries)}**")
+    for item in entries:
+        if item["ready"]:
+            st.success(f"{item['name']}: Sẵn sàng")
+        else:
+            st.warning(f"{item['name']}: {item['error']}")
     st.divider()
     st.markdown("**Thông số dự án**")
     st.caption(
@@ -277,14 +223,11 @@ with st.sidebar:
     st.divider()
     st.caption("Chỉ phục vụ mục đích nghiên cứu & đồ án học tập, không thay thế chẩn đoán y khoa.")
 
-entries = real_entries if mode == REAL else [
-    {"id": name, "name": name, "ready": True} for name in DUMMY_MODELS
-]
 lookup = {m["id"]: m["name"] for m in entries}
 available = [m["id"] for m in entries if m["ready"]]
 default_model_idx = available.index("swin") if "swin" in available else 0
 
-if mode == REAL and not available:
+if not available:
     st.warning("Chưa có mô hình sẵn sàng. Thêm `model.pth` hoặc `model.onnx` và `model_config.json` vào `models/`.")
 
 tab_predict, tab_compare, tab_eval, tab_data = st.tabs([
@@ -301,7 +244,7 @@ with tab_predict:
         upload = st.file_uploader("Tải ảnh MRI não (JPG, PNG · tối đa 10 MB)", type=["jpg", "jpeg", "png"])
         sample_choice_id = None
         sample_choice_label = None
-        if mode == REAL and upload is None and local_sample_list:
+        if upload is None and local_sample_list:
             st.caption("Hoặc chọn nhanh 1 trong 4 ảnh MRI Test BRISC 2025 (lưu cục bộ):")
             btn_cols = st.columns(2)
             for idx, item in enumerate(local_sample_list):
@@ -323,7 +266,6 @@ with tab_predict:
                 sample_choice_label = f"{matched['title']} — {matched['subtitle']}"
                 st.caption(f"Đang chọn mẫu: **{sample_choice_label}**")
 
-        use_sample = st.checkbox("Dùng hình mô phỏng") if mode == DEMO and upload is None else False
         payload = None
         if upload is not None:
             payload = upload.getvalue()
@@ -332,8 +274,6 @@ with tab_predict:
                 payload, _ = sample_payload(sample_choice_id)
             except (FileNotFoundError, ValueError):
                 payload = None
-        elif use_sample:
-            payload = sample_bytes()
 
         selected_model = st.selectbox(
             "Chọn mô hình phân loại",
@@ -343,7 +283,7 @@ with tab_predict:
             disabled=not available,
         )
         enable_gradcam = False
-        if mode == REAL and selected_model:
+        if selected_model:
             enable_gradcam = st.checkbox(
                 "Tạo bản đồ giải thích Grad-CAM (XAI)",
                 value=True,
@@ -358,7 +298,7 @@ with tab_predict:
                 c_orig, c_pre = st.columns(2)
                 with c_orig:
                     st.image(img, caption=f"Ảnh gốc ({img.width} × {img.height} px)", width=250)
-                cfg = config_for(MODELS / selected_model) if mode == REAL and selected_model else None
+                cfg = config_for(MODELS / selected_model) if selected_model else None
                 size = cfg["size"] if cfg else [224, 224]
                 method = cfg["resize"] if cfg else "bilinear"
                 preview_img = resized_image(payload, cfg) if cfg else img.resize(
@@ -375,15 +315,15 @@ with tab_predict:
                 st.error(f"Không xử lý được ảnh: {exc}")
 
     def run_model(key):
-        return dummy_prediction(key, payload) if mode == DEMO else predict(MODELS / key, payload)
+        return predict(MODELS / key, payload)
 
     def context(keys):
-        return mode, tuple(keys), sha256(payload or b"").hexdigest()
+        return tuple(keys), sha256(payload or b"").hexdigest()
 
     with right:
         st.subheader("Bước 2 · Kết quả dự đoán & Grad-CAM")
         current = context([selected_model])
-        btn_label = "Chạy dự đoán & Grad-CAM" if (mode == REAL and enable_gradcam) else "Chạy dự đoán"
+        btn_label = "Chạy dự đoán & Grad-CAM" if enable_gradcam else "Chạy dự đoán"
         if st.button(btn_label, type="primary", width="stretch",
                      disabled=img is None or not selected_model):
             st.session_state.pop("prediction", None)
@@ -391,7 +331,7 @@ with tab_predict:
             try:
                 res = run_model(selected_model)
                 st.session_state.prediction = current, res
-                if mode == REAL and enable_gradcam and cfg and cfg.get("architecture"):
+                if enable_gradcam and cfg and cfg.get("architecture"):
                     with st.spinner("Đang tính bản đồ giải thích Grad-CAM..."):
                         st.session_state.gradcam = current, explain(MODELS / selected_model, payload)
             except Exception as exc:
@@ -477,8 +417,6 @@ with tab_predict:
                         width="stretch",
                     )
             else:
-                if mode == DEMO:
-                    st.caption("Chuyển sang **Mô hình thật** (PyTorch) để tạo bản đồ nhiệt giải thích Grad-CAM.")
                 st.download_button(
                     "Tải kết quả (JSON)",
                     data=json.dumps(res, ensure_ascii=False, indent=2),
@@ -605,7 +543,7 @@ with tab_eval:
     chart_rows = []
     for item in entries:
         try:
-            d = dummy_metrics(item["id"]) if mode == DEMO else metrics(MODELS / item["id"])
+            d = metrics(MODELS / item["id"])
         except (FileNotFoundError, ValueError, TypeError, OSError, KeyError):
             continue
         eff = d.get("efficiency", {})
@@ -658,10 +596,8 @@ with tab_eval:
                              alt.Tooltip("Train (phút):Q", format=".1f")],
                 ).properties(height=280, title="Thời gian dự đoán trung bình (ms/ảnh, thấp hơn = nhanh hơn)")
                 st.altair_chart(lat_chart, width="stretch")
-            else:
-                st.info("Chuyển sang **Mô hình thật** để xem biểu đồ thời gian huấn luyện và độ trễ suy luận.")
 
-    if mode == REAL and bench_data["pretrained"] and bench_data["from_scratch"]:
+    if bench_data["pretrained"] and bench_data["from_scratch"]:
         st.divider()
         st.subheader("2. Đối chứng Transfer Learning (Pretrained) vs. Train From Scratch (tối đa 60 epoch)")
         pre_map = {r["id"]: r for r in bench_data["pretrained"]}
@@ -715,7 +651,7 @@ with tab_eval:
     )
     if eval_key:
         try:
-            data = dummy_metrics(eval_key) if mode == DEMO else metrics(MODELS / eval_key)
+            data = metrics(MODELS / eval_key)
         except FileNotFoundError:
             st.info("Chưa có `metrics.json` cho mô hình này.")
         except (ValueError, TypeError, OSError, KeyError) as exc:
@@ -754,41 +690,40 @@ with tab_eval:
                         width="stretch",
                     )
 
-            if mode == REAL:
-                hist_df = load_history(eval_key)
-                if hist_df is not None and not hist_df.empty:
-                    st.markdown("**Quá trình huấn luyện theo Epoch (Learning Curves)**")
-                    unfreeze_df = pd.DataFrame([{"epoch": 3.5, "Ghi chú": "Mở khóa backbone (Epoch 4)"}])
-                    rule = alt.Chart(unfreeze_df).mark_rule(
-                        color="#d97706", strokeDash=[5, 4], strokeWidth=1.8
-                    ).encode(x="epoch:Q", tooltip=["Ghi chú"])
-                    hc1, hc2 = st.columns(2)
-                    with hc1:
-                        loss_m = hist_df.melt(id_vars=["epoch"], value_vars=["train_loss", "val_loss"],
-                                              var_name="Tập", value_name="Loss")
-                        loss_chart = alt.Chart(loss_m).mark_line(point=True).encode(
-                            x=alt.X("epoch:Q", title="Epoch"),
-                            y=alt.Y("Loss:Q", title="Cross-Entropy Loss"),
-                            color=alt.Color("Tập:N", scale=alt.Scale(range=["#102e42", "#087f83"])),
-                            tooltip=["epoch", "Tập", alt.Tooltip("Loss:Q", format=".4f")],
-                        )
-                        st.altair_chart(
-                            (loss_chart + rule).properties(height=270, title="Train vs Validation Loss (vạch đứt: mở khóa backbone)"),
-                            width="stretch",
-                        )
-                    with hc2:
-                        f1_m = hist_df.melt(id_vars=["epoch"], value_vars=["train_macro_f1", "val_macro_f1"],
-                                            var_name="Tập", value_name="Macro F1")
-                        f1_chart = alt.Chart(f1_m).mark_line(point=True).encode(
-                            x=alt.X("epoch:Q", title="Epoch"),
-                            y=alt.Y("Macro F1:Q", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
-                            color=alt.Color("Tập:N", scale=alt.Scale(range=["#102e42", "#087f83"])),
-                            tooltip=["epoch", "Tập", alt.Tooltip("Macro F1:Q", format=".2%")],
-                        )
-                        st.altair_chart(
-                            (f1_chart + rule).properties(height=270, title="Train vs Validation Macro F1 (vạch đứt: mở khóa backbone)"),
-                            width="stretch",
-                        )
+            hist_df = load_history(eval_key)
+            if hist_df is not None and not hist_df.empty:
+                st.markdown("**Quá trình huấn luyện theo Epoch (Learning Curves)**")
+                unfreeze_df = pd.DataFrame([{"epoch": 3.5, "Ghi chú": "Mở khóa backbone (Epoch 4)"}])
+                rule = alt.Chart(unfreeze_df).mark_rule(
+                    color="#d97706", strokeDash=[5, 4], strokeWidth=1.8
+                ).encode(x="epoch:Q", tooltip=["Ghi chú"])
+                hc1, hc2 = st.columns(2)
+                with hc1:
+                    loss_m = hist_df.melt(id_vars=["epoch"], value_vars=["train_loss", "val_loss"],
+                                          var_name="Tập", value_name="Loss")
+                    loss_chart = alt.Chart(loss_m).mark_line(point=True).encode(
+                        x=alt.X("epoch:Q", title="Epoch"),
+                        y=alt.Y("Loss:Q", title="Cross-Entropy Loss"),
+                        color=alt.Color("Tập:N", scale=alt.Scale(range=["#102e42", "#087f83"])),
+                        tooltip=["epoch", "Tập", alt.Tooltip("Loss:Q", format=".4f")],
+                    )
+                    st.altair_chart(
+                        (loss_chart + rule).properties(height=270, title="Train vs Validation Loss (vạch đứt: mở khóa backbone)"),
+                        width="stretch",
+                    )
+                with hc2:
+                    f1_m = hist_df.melt(id_vars=["epoch"], value_vars=["train_macro_f1", "val_macro_f1"],
+                                        var_name="Tập", value_name="Macro F1")
+                    f1_chart = alt.Chart(f1_m).mark_line(point=True).encode(
+                        x=alt.X("epoch:Q", title="Epoch"),
+                        y=alt.Y("Macro F1:Q", axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
+                        color=alt.Color("Tập:N", scale=alt.Scale(range=["#102e42", "#087f83"])),
+                        tooltip=["epoch", "Tập", alt.Tooltip("Macro F1:Q", format=".2%")],
+                    )
+                    st.altair_chart(
+                        (f1_chart + rule).properties(height=270, title="Train vs Validation Macro F1 (vạch đứt: mở khóa backbone)"),
+                        width="stretch",
+                    )
 
 with tab_data:
     st.subheader("Tập dữ liệu BRISC 2025, chống Data Leakage & Quy trình")

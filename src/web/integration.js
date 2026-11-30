@@ -24,13 +24,6 @@
     },
   };
 
-  const DEMO_PREDICTIONS = {
-    'Swin Transformer': [96.8, 2.1, 0.8, 0.3],
-    'EfficientNetB0': [93.4, 4.1, 1.7, 0.8],
-    'ResNet50': [89.6, 6.2, 3.1, 1.1],
-  };
-  const DEMO_NAMES = ['Glioma', 'Meningioma', 'Pituitary Tumor', 'No Tumor'];
-
   const PAGE_META = {
     analysis: ['Phân tích ảnh MRI não', 'Tải ảnh MRI T1, chạy suy luận trực tiếp và quan sát bản đồ chú ý Grad-CAM.'],
     compare: ['So sánh đa mô hình', 'Đối chiếu kết quả dự đoán, mức đồng thuận và phân bố xác suất giữa các kiến trúc.'],
@@ -38,7 +31,6 @@
     about: ['Dữ liệu BRISC 2025 & Thông tin dự án', 'Quy trình làm sạch dữ liệu, chống rò rỉ Train–Test và phân công nhóm nghiên cứu.'],
   };
 
-  const modeEl = $('mode');
   const modelEl = $('model');
   const previewEl = $('preview');
   const resizedImgEl = $('resized-img');
@@ -48,6 +40,7 @@
   const emptyEl = $('empty');
   const noticeEl = $('notice');
   const errEl = $('err');
+  const liveBadgeEl = $('live-badge');
 
   let models = [];
   let samples = [];
@@ -71,7 +64,6 @@
   const num = (v, d = 2) => v != null ? new Intl.NumberFormat('vi-VN', { maximumFractionDigits: d }).format(v) : '—';
   const fmtMin = s => s != null ? num(s / 60, 1) + ' phút' : '—';
   const fmtMs = v => v != null ? num(v, 2) + ' ms' : '—';
-  const isReal = () => modeEl.value === 'real';
   const readyModels = () => models.filter(m => m.ready);
 
   async function apiJson(path, init) {
@@ -105,13 +97,6 @@
   function renderSidebarStatus() {
     const sideList = $('side-model-list');
     const sideBadge = $('side-mode-badge');
-    if (!isReal()) {
-      sideList.innerHTML = Object.keys(DEMO_PREDICTIONS).map(n =>
-        '<div class="model-chip"><span><i class="dot demo"></i>' + esc(n) + '</span><span>Giả lập</span></div>'
-      ).join('');
-      sideBadge.textContent = '● Chế độ minh họa';
-      return;
-    }
     const DISPLAY_FALLBACK = { resnet50: 'ResNet50', efficientnet_b0: 'EfficientNetB0', swin: 'Swin Transformer' };
     const ready = readyModels().length;
     sideList.innerHTML = models.map(m => {
@@ -121,32 +106,28 @@
         '<span class="model-chip-state ' + (m.ready ? '' : 'warn') + '">' + (m.ready ? '✓' : 'Thiếu .pth') + '</span>' +
       '</div>';
     }).join('') || '<div class="model-chip"><span class="model-chip-name"><i class="dot warn"></i>Chưa có mô hình</span></div>';
-    sideBadge.textContent = ready ? ('● Mô hình thật · ' + ready + '/' + models.length) : '● Chờ file .pth';
+    sideBadge.textContent = ready ? ('● PyTorch · ' + ready + '/' + models.length + ' sẵn sàng') : '● Chờ file .pth';
+    if (liveBadgeEl) {
+      liveBadgeEl.textContent = ready
+        ? ('● Live Inference · ' + ready + '/' + models.length + ' mô hình')
+        : '● Chưa có checkpoint (.pth)';
+    }
   }
 
   function syncControls() {
     renderSidebarStatus();
-    $('demo-sample-row').hidden = isReal() && samples.length > 0;
-    $('sample').hidden = isReal();
-    $('preset-bar').hidden = !isReal() || !samples.length;
-
-    if (!isReal()) {
-      noticeEl.className = 'notice';
-      noticeEl.innerHTML = 'ⓘ &nbsp; <b>Chế độ minh họa</b> · Kết quả giả lập dùng để xem bố cục giao diện. Chuyển sang <b>Mô hình thật</b> để chạy suy luận trên checkpoint PyTorch đã huấn luyện.';
-      $('stat-models').innerHTML = '<small>Mô hình đối chuẩn</small><strong>03 <span style="font-size:13px;font-weight:400">kiến trúc</span></strong><em>Chế độ dữ liệu mẫu</em>';
-      $('stat-status').innerHTML = '<small>Trạng thái hệ thống</small><strong style="font-size:20px;color:var(--amber)">Minh họa</strong><em>Chưa chạy trọng số thật</em>';
-      runBtn.textContent = 'Chạy minh họa kết quả →';
-      runBtn.disabled = !currentUrl;
-      runInfo.textContent = '';
-      return;
-    }
+    $('preset-bar').hidden = !samples.length;
+    $('clear-row').hidden = samples.length > 0 || !currentUrl;
 
     const ready = readyModels();
-    noticeEl.className = 'notice real';
-    noticeEl.innerHTML = '✓ &nbsp; <b>Chế độ Mô hình thật (Live Local Inference)</b> · Ảnh MRI được xử lý trực tiếp trên máy cục bộ và không lưu xuống đĩa. Chỉ phục vụ mục đích nghiên cứu học thuật, không thay thế chẩn đoán y khoa.';
+    noticeEl.className = ready.length ? 'notice real' : 'notice';
+    noticeEl.innerHTML = ready.length
+      ? '✓ &nbsp; <b>Suy luận cục bộ trực tiếp (PyTorch Local Inference)</b> · Ảnh MRI được xử lý trực tiếp trên máy và không lưu xuống đĩa. Chỉ phục vụ mục đích nghiên cứu học thuật, không thay thế chẩn đoán y khoa.'
+      : 'ⓘ &nbsp; <b>Chưa phát hiện file trọng số (.pth)</b> · Đặt checkpoint vào <code>models/&lt;tên&gt;/model.pth</code> rồi tải lại trang để chạy suy luận và Grad-CAM.';
     $('stat-models').innerHTML = '<small>Mô hình sẵn sàng</small><strong>' + ready.length + '/' + models.length +
       ' <span style="font-size:13px;font-weight:400">mô hình</span></strong><em>Đọc trực tiếp từ models/</em>';
-    $('stat-status').innerHTML = '<small>Trạng thái hệ thống</small><strong style="font-size:20px;color:var(--teal)">' +
+    $('stat-status').innerHTML = '<small>Trạng thái hệ thống</small><strong style="font-size:20px;color:' +
+      (ready.length ? 'var(--teal)' : 'var(--amber)') + '">' +
       (ready.length ? 'Live Inference' : 'Chờ checkpoint') + '</strong><em>Hỗ trợ Grad-CAM XAI</em>';
     runBtn.textContent = 'Chạy dự đoán & Grad-CAM →';
     runBtn.disabled = !currentBlob || !modelEl.value;
@@ -185,7 +166,7 @@
     if (!currentUrl) return;
     $('resized-meta').textContent = 'Đang tiền xử lý 224 × 224…';
     try {
-      if (!isReal() || !currentBlob || !modelEl.value) {
+      if (!currentBlob || !modelEl.value) {
         const canvas = document.createElement('canvas');
         canvas.width = canvas.height = 224;
         await previewEl.decode();
@@ -324,9 +305,8 @@
     const top = d.ranked[0];
     const meta = LABEL_META[top.label] || { vi: '', severity: 'tumor', note: '' };
     const diagClass = meta.severity === 'normal' ? 'diagnosis normal' : 'diagnosis tumor';
-    const isDemo = d.mode !== 'real';
 
-    const xaiHtml = !isDemo ? (
+    const xaiHtml = (
       '<div class="xai-panel">' +
         '<div class="xai-head">' +
           '<div><b>Bản đồ giải thích AI (Grad-CAM Heatmap)</b>' +
@@ -355,10 +335,10 @@
         '</div>' +
         '<div id="xai-status" class="subtle" style="margin-top:6px"></div>' +
       '</div>'
-    ) : '';
+    );
 
     resultEl.innerHTML =
-      '<div class="resultlabel">' + (isDemo ? 'KẾT QUẢ GIẢ LẬP · ' : 'DỰ ĐOÁN MÔ HÌNH THẬT · ') + esc(d.model) + '</div>' +
+      '<div class="resultlabel">DỰ ĐOÁN MÔ HÌNH · ' + esc(d.model) + '</div>' +
       '<div class="' + diagClass + '">' +
         '<div><small>Nhãn dự đoán Top-1</small><strong>' + esc(top.label) + '</strong>' +
         '<span class="vi-sub">' + esc(meta.vi) + '</span></div>' +
@@ -434,7 +414,7 @@
   }
 
   async function computeGradCam() {
-    if (!isReal() || !currentBlob || !modelEl.value) return;
+    if (!currentBlob || !modelEl.value) return;
     const ticket = scanTicket;
     const status = $('xai-status');
     const toggleBtn = $('xai-toggle');
@@ -445,7 +425,7 @@
         method: 'POST',
         body: currentBlob,
       });
-      if (ticket !== scanTicket || !isReal()) return;
+      if (ticket !== scanTicket) return;
       lastExplain = ex;
       xaiVisible = true;
       renderPredictionCard(lastPrediction, lastExplain);
@@ -456,20 +436,6 @@
   }
 
   async function runPrediction() {
-    if (!currentUrl) return;
-    if (!isReal()) {
-      const m = modelEl.value;
-      const arr = DEMO_PREDICTIONS[m] || DEMO_PREDICTIONS['ResNet50'];
-      const d = {
-        mode: 'demo',
-        model: m,
-        inference_ms: 9.4,
-        ranked: DEMO_NAMES.map((l, i) => ({ label: l, probability: arr[i] / 100 })),
-      };
-      lastPrediction = d;
-      renderPredictionCard(d);
-      return;
-    }
     if (!currentBlob || !modelEl.value) return;
     const ticket = ++scanTicket;
     const id = modelEl.value;
@@ -481,7 +447,7 @@
     runBtn.innerHTML = '<span class="spinner"></span> Đang suy luận &amp; tính Grad-CAM…';
     try {
       const d = await apiJson('/api/predict/' + encodeURIComponent(id), { method: 'POST', body: currentBlob });
-      if (ticket !== scanTicket || !isReal() || modelEl.value !== id) return;
+      if (ticket !== scanTicket || modelEl.value !== id) return;
       lastPrediction = d;
       pushHistory(d);
       renderPredictionCard(d);
@@ -605,16 +571,6 @@
     const chartEl = $('compare-chart');
     consEl.innerHTML = '';
     chartEl.innerHTML = '';
-
-    if (!isReal()) {
-      const rows = Object.entries(DEMO_PREDICTIONS).map(([m, vals]) => ({
-        model: m,
-        inference_ms: 9.5,
-        ranked: DEMO_NAMES.map((l, i) => ({ label: l, probability: vals[i] / 100 })),
-      }));
-      renderCompareResults(rows);
-      return;
-    }
 
     if (!currentBlob || !readyModels().length) {
       outEl.innerHTML = '<p class="error">Vui lòng chọn một ảnh MRI JPG/PNG (hoặc bấm nút ảnh mẫu) và đảm bảo có ít nhất 1 mô hình sẵn sàng.</p>';
@@ -812,46 +768,17 @@
   $('compare-choose').onclick = () => $('file').click();
   $('file').onchange = e => handleFile(e.target.files[0]);
   $('reset').onclick = clearImage;
-  $('reset-demo').onclick = clearImage;
+  $('reset-alt').onclick = clearImage;
   $('drop').ondragover = e => { e.preventDefault(); $('drop').classList.add('over'); };
   $('drop').ondragleave = () => $('drop').classList.remove('over');
   $('drop').ondrop = e => { e.preventDefault(); $('drop').classList.remove('over'); handleFile(e.dataTransfer.files[0]); };
-
-  $('sample').onclick = () => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 420;
-    const x = c.getContext('2d');
-    x.fillStyle = '#101a22'; x.fillRect(0, 0, 420, 420);
-    x.fillStyle = '#243e4d'; x.beginPath(); x.ellipse(210, 195, 110, 143, 0, 0, Math.PI * 2); x.fill();
-    x.strokeStyle = '#77939a'; x.lineWidth = 2;
-    for (let i = 0; i < 8; i++) { x.beginPath(); x.ellipse(210, 190, 30 + i * 10, 48 + i * 12, 0, 0, Math.PI * 2); x.stroke(); }
-    x.fillStyle = '#101a22'; x.fillRect(206, 55, 8, 280);
-    x.fillStyle = '#c2e6df'; x.font = '14px Arial'; x.textAlign = 'center';
-    x.fillText('HÌNH MÔ PHỎNG • KHÔNG PHẢI ẢNH MRI', 210, 385);
-    c.toBlob(blob => { if (blob) setLoadedImage(blob, 'Hinh_mo_phong.png'); }, 'image/png');
-  };
 
   runBtn.onclick = runPrediction;
   $('compare-run').onclick = runCompare;
   modelEl.onchange = () => { resetResultPanel(); syncControls(); refreshPreprocessedPreview(); };
   $('metrics-model').onchange = e => renderModelDetail(e.target.value);
 
-  modeEl.onchange = () => {
-    resetResultPanel();
-    if (!isReal()) {
-      modelEl.innerHTML = Object.keys(DEMO_PREDICTIONS).map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
-      modelEl.disabled = false;
-    } else {
-      const ready = readyModels();
-      modelEl.innerHTML = ready.map(m => '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join('') ||
-        '<option value="">Chưa có mô hình</option>';
-      modelEl.disabled = !ready.length;
-    }
-    syncControls();
-    refreshPreprocessedPreview();
-  };
-
-  /* Boot: Auto-detect live models, benchmarks, and demo presets immediately */
+  /* Boot: Load live models, benchmarks, and real BRISC 2025 sample presets */
   async function init() {
     try {
       const [mData, sData, bData] = await Promise.all([
@@ -875,21 +802,20 @@
         renderModelDetail(picker.value);
       }
 
-      // Auto-select Real Mode whenever >= 1 real checkpoint is ready
       const ready = readyModels();
       if (ready.length > 0) {
-        modeEl.value = 'real';
         modelEl.innerHTML = ready.map(m => '<option value="' + esc(m.id) + '">' + esc(m.name) + '</option>').join('');
-        // Prefer Swin Transformer as default when available (best accuracy 97.56%)
         if (ready.some(m => m.id === 'swin')) modelEl.value = 'swin';
         modelEl.disabled = false;
       } else {
-        modeEl.value = 'demo';
-        modelEl.innerHTML = Object.keys(DEMO_PREDICTIONS).map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('');
+        modelEl.innerHTML = '<option value="">Chưa có checkpoint (.pth)</option>';
+        modelEl.disabled = true;
       }
       syncControls();
-    } catch {
-      modeEl.value = 'demo';
+    } catch (e) {
+      modelEl.innerHTML = '<option value="">Không kết nối được backend</option>';
+      modelEl.disabled = true;
+      errEl.textContent = 'Không thể tải danh sách mô hình từ backend: ' + e.message;
       syncControls();
     }
   }
