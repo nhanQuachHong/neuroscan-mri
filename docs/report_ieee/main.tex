@@ -1,0 +1,639 @@
+\documentclass[conference]{IEEEtran}
+
+% --- Ma hoa tieng Viet tuong thich pdfLaTeX (mac dinh tren Overleaf) ---
+\usepackage[utf8]{inputenc}
+\usepackage[T1,T5]{fontenc}
+\usepackage[vietnamese]{babel}
+
+% --- Toan hoc, bang bieu va lien ket ---
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+% --- Do hoa vector TikZ & PGFPlots (tu chua, khong can file anh ngoai) ---
+\usepackage{tikz}
+\usetikzlibrary{babel,shapes.geometric,arrows.meta,positioning}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+
+% --- Chuan hoa nhan tieng Viet cho IEEEtran ---
+\addto\captionsvietnamese{%
+  \renewcommand{\abstractname}{Tóm tắt}%
+  \renewcommand{\figurename}{Hình}%
+  \renewcommand{\tablename}{Bảng}%
+  \renewcommand{\refname}{Tài liệu tham khảo}%
+  \renewcommand{\appendixname}{Phụ lục}%
+}
+\renewcommand{\IEEEkeywordsname}{Từ khóa}
+
+% Bang mau nhat quan cho bieu do
+\definecolor{cResNet}{HTML}{D95F02}
+\definecolor{cEffNet}{HTML}{1B9E77}
+\definecolor{cSwin}{HTML}{2B5C8F}
+\definecolor{cLightBg}{HTML}{F4F7FA}
+\definecolor{cBorder}{HTML}{3B5B7C}
+
+% Macro ve o Ma tran nham lan (hien thi dau phay thap phan tieng Viet)
+\newcommand{\cmcell}[4]{% x, y, count, row_pct (dot decimal for math)
+  \pgfmathtruncatemacro{\shade}{min(85, round(#4*0.85))}%
+  \ifnum\shade>45
+    \node[minimum size=0.78cm, fill=cSwin!\shade!white, draw=white, text=white, font=\scriptsize, align=center, inner sep=1pt] at (#1*0.81, -#2*0.81) {\textbf{#3}\\[-1pt]\tiny \pgfmathprintnumber[use comma, fixed, fixed zerofill, precision=1]{#4}\%};
+  \else
+    \node[minimum size=0.78cm, fill=cSwin!\shade!white, draw=gray!30, text=black, font=\scriptsize, align=center, inner sep=1pt] at (#1*0.81, -#2*0.81) {#3\\[-1pt]\tiny \pgfmathprintnumber[use comma, fixed, fixed zerofill, precision=1]{#4}\%};
+  \fi
+}
+
+% Macro chen anh MRI an toan (khong loi bien dich neu thieu thu muc figures/)
+\newcommand{\mrisample}[2]{% path, caption_line
+  \begin{minipage}[t]{0.235\textwidth}
+    \centering
+    \IfFileExists{#1}{%
+      \includegraphics[height=2.65cm, width=\linewidth, keepaspectratio]{#1}%
+    }{%
+      \fbox{\parbox[c][2.5cm][c]{0.9\linewidth}{\centering\scriptsize Tải kèm \texttt{#1}}}%
+    }\\[3pt]
+    {\scriptsize #2}
+  \end{minipage}%
+}
+
+\begin{document}
+
+\title{Phân loại khối u não từ ảnh MRI bằng Học chuyển giao: So sánh thực nghiệm giữa ResNet50, EfficientNetB0 và Swin Transformer trên tập BRISC 2025}
+
+\author{%
+\IEEEauthorblockN{%
+Đinh Văn Son\IEEEauthorrefmark{1},
+Lâm Minh Trí\IEEEauthorrefmark{1},
+Nguyễn Văn Phúc\IEEEauthorrefmark{1},
+Nguyễn Nhã Trân\IEEEauthorrefmark{1},
+Lâm Hữu Lợi\IEEEauthorrefmark{1},
+Quách Hồng Nhân\IEEEauthorrefmark{1}%
+}
+\IEEEauthorblockA{%
+\IEEEauthorrefmark{1}Khoa Công nghệ Thông tin, Trường Đại học Nông Lâm TP. Hồ Chí Minh (NLU)\\
+Đồ án Khai phá Dữ liệu (Data Mining Project) -- Học kỳ 1, Năm học 2026--2027\\
+Mã nguồn: \url{https://github.com/nhanQuachHong/neuroscan-mri}
+}%
+}
+
+\maketitle
+
+% =========================================================================
+% TOM TAT (0.5 diem)
+% =========================================================================
+\begin{abstract}
+Phân loại chính xác khối u não từ ảnh cộng hưởng từ (MRI) hỗ trợ sàng lọc sớm và lập phác đồ điều trị. Tuy nhiên, nhiều nghiên cứu khó đối chiếu công bằng do thiếu kiểm soát ảnh trùng lặp gây rò rỉ dữ liệu và chưa phân tách rõ hiệu quả học chuyển giao so với huấn luyện từ đầu trên cùng ngân sách huấn luyện. Trong đồ án này, chúng tôi xây dựng hệ thống \emph{NeuroScan MRI} phân loại ảnh MRI não T1 thành 4 lớp (\emph{Glioma}, \emph{Meningioma}, \emph{No Tumor}, \emph{Pituitary Tumor}) trên tập chuẩn hóa BRISC 2025. Khâu khai phá và làm sạch dữ liệu loại bỏ 170 ảnh trùng lặp (50 trùng tuyệt đối MD5, 120 trùng trực quan pHash), chặn đứng 105 cặp rò rỉ Train--Test (vốn làm thổi phồng giả độ chính xác ResNet50 từ 95,43\% lên 98,70\%), giữ lại 5.830 ảnh sạch chia phân tầng 4.118/727/985. Trên cùng quy trình tiền xử lý, tăng cường bảo toàn giải phẫu và hàm mất mát Weighted Cross-Entropy, ba kiến trúc ResNet50, EfficientNetB0 và Swin Transformer (\texttt{swin\_tiny}) được huấn luyện bằng học chuyển giao hai giai đoạn. Trên 985 ảnh Test độc lập, Swin-Tiny dẫn đầu với 97,56\% Accuracy và 97,24\% Macro F1; EfficientNetB0 đạt 97,06\% chỉ với 4,01M tham số; ResNet50 đạt 95,43\% với độ trễ thấp nhất 6,68\,ms/ảnh (Tesla T4). Đối chứng huấn luyện từ đầu (60 epoch) chứng minh học chuyển giao rút ngắn thời gian hội tụ 2,2--5,1 lần cho CNN và mang tính quyết định cho Swin-Tiny ($+27{,}10$ điểm phần trăm so với 70,46\%). Cả ba mô hình được triển khai thành ứng dụng cục bộ (Streamlit và FastAPI) với độ tương khớp dự đoán 100\%.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Phân loại khối u não, ảnh MRI, BRISC 2025, Học chuyển giao, ResNet50, EfficientNetB0, Swin Transformer.
+\end{IEEEkeywords}
+
+% =========================================================================
+% 1. GIOI THIEU (1.0 diem)
+% =========================================================================
+\section{Giới thiệu}
+
+Khối u não là bệnh lý thần kinh nghiêm trọng với nguy cơ biến chứng và tử vong cao nếu phát hiện muộn. Trong lâm sàng, chụp cộng hưởng từ (MRI) chuỗi xung T1 có tiêm thuốc đối quang từ là tiêu chuẩn vàng nhờ độ tương phản mô mềm vượt trội \cite{fateh2026brisc}. Ba loại u nội sọ phổ biến nhất gồm u thần kinh đệm (\emph{Glioma}), u màng não (\emph{Meningioma}) và u tuyến yên (\emph{Pituitary Tumor}), bên cạnh nhóm không có khối u (\emph{No Tumor}). Mỗi nhóm đòi hỏi phác đồ phẫu thuật, xạ trị hoặc theo dõi hoàn toàn khác nhau.
+
+Việc đọc thủ công hàng trăm lát cắt MRI theo ba mặt phẳng giải phẫu (\emph{Axial}, \emph{Coronal}, \emph{Sagittal}) tốn nhiều thời gian, chịu áp lực quá tải bệnh viện và phụ thuộc kinh nghiệm bác sĩ. Đặc biệt, các ca u màng não nhỏ nằm sát vỏ não dễ bị nhầm với mô bình thường. Do đó, ứng dụng khai phá dữ liệu và học sâu (Deep Learning) xây dựng công cụ hỗ trợ phân loại MRI tự động có ý nghĩa thực tiễn lớn, đóng vai trò ý kiến tham khảo thứ hai (second opinion) giúp tăng tốc sàng lọc và giảm bỏ sót ca bệnh.
+
+Tuy vậy, các nghiên cứu phân loại MRI hiện hành còn gặp bốn thách thức chính: (i) rò rỉ dữ liệu do ảnh trùng lặp xuất hiện đồng thời ở tập huấn luyện và tập kiểm tra; (ii) dữ liệu thô không đồng nhất về độ phân giải, kênh màu và cân bằng lớp; (iii) thiếu đối chuẩn công bằng giữa mạng tích chập (CNN) và Vision Transformer trên cùng cấu hình; và (iv) thiếu phân tích đánh đổi giữa độ chính xác với chi phí tính toán khi triển khai thực tế.
+
+Đồ án này giải quyết bài toán trên tập dữ liệu mới \textbf{BRISC 2025} \cite{fateh2026brisc} với bốn đóng góp trọng tâm: (1) Khám phá 6.000 ảnh gốc, loại bỏ 170 ảnh trùng (gồm 105 cặp rò rỉ Train--Test) bằng MD5 và pHash kèm thực nghiệm định lượng mức độ thổi phồng do rò rỉ; (2) So sánh chuẩn hóa ba kiến trúc đại diện gồm \textbf{ResNet50} \cite{he2016resnet}, \textbf{EfficientNetB0} \cite{tan2019efficientnet} và \textbf{Swin-Tiny} \cite{liu2021swin} trong cùng khung huấn luyện; (3) Đối chứng công bằng giữa Học chuyển giao (Pretrained ImageNet) và Huấn luyện từ đầu (From Scratch, cùng ngân sách 60 epoch), kèm phân tích sâu ma trận nhầm lẫn và hiệu năng; (4) Xây dựng ứng dụng minh họa cục bộ \emph{NeuroScan MRI} (Streamlit và FastAPI) có kiểm thử độ tương khớp (parity) giữa GPU và CPU. Dự án chỉ phục vụ mục đích nghiên cứu học thuật, không thay thế chẩn đoán y khoa.
+
+% =========================================================================
+% 2. CAC CONG TRINH LIEN QUAN (1.5 diem)
+% =========================================================================
+\section{Các công trình liên quan}
+
+Hướng nghiên cứu phân loại u não từ ảnh MRI phát triển theo trục tiến hóa từ học chuyển giao CNN cổ điển, nhận thức về rò rỉ dữ liệu, đến kiến trúc Transformer hiện đại và các nghiên cứu ứng dụng tại Việt Nam.
+
+\begin{table*}[t]
+\centering
+\caption{So sánh các công trình liên quan trong và ngoài nước với nghiên cứu này}
+\label{tab:related_works}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}
+  >{\raggedright\arraybackslash}p{2.25cm}
+  >{\raggedright\arraybackslash}p{2.05cm}
+  >{\raggedright\arraybackslash}p{2.95cm}
+  >{\raggedright\arraybackslash}p{4.6cm}
+  >{\raggedright\arraybackslash}p{4.65cm}@{}}
+\toprule
+\textbf{Công trình} & \textbf{Dữ liệu} & \textbf{Phương pháp chính} & \textbf{Ưu điểm chính} & \textbf{Hạn chế còn tồn tại} \\
+\midrule
+Swati et al. (2019) \cite{swati2019transfer} & CE-MRI (3.064 ảnh, 3 lớp) & Transfer Learning VGG19, block-wise fine-tuning & Đạt 94,82\% không cần phân đoạn tay; mở băng tuần tự ổn định & Mô hình rất nặng ($\sim$144M tham số); chưa có lớp \emph{No Tumor} \\
+Deepak \& Ameer (2019) \cite{deepak2019cnn} & CE-MRI (3.064 ảnh, 3 lớp) & Trích đặc trưng GoogLeNet + SVM/KNN & Đạt $\sim$98\% theo kiểm định 5-fold bệnh nhân trên tập nhỏ & Không tối ưu end-to-end; thiếu lớp không u và đo độ trễ \\
+{\fontencoding{T1}\selectfont Bad\v{z}a} \& {\fontencoding{T1}\selectfont Barjaktarovi\'{c}} (2020) \cite{badza2020cnn} & CE-MRI (3.064 ảnh, 3 lớp) & CNN 22 lớp thiết kế riêng, huấn luyện từ đầu & Kiến trúc gọn; chỉ rõ chênh lệch rò rỉ record-wise vs. subject-wise & Khó tổng quát ngữ cảnh toàn cục trên MRI đa mặt phẳng \\
+Al Bataineh et al. (2024) \cite{albataineh2024hybrid} & Kaggle MRI (4 lớp) & Lai ghép Swin Transformer + ResNet50V2 & Kết hợp tốt đặc trưng cục bộ và tầm xa (96,8\% đa lớp) & Kiến trúc lai cồng kềnh; chưa đối chứng Pretrained vs. Scratch \\
+Lã Hoàng Quý \& Phạm Toàn Định (2026) \cite{la2026resunet} & MRI u não (trong nước) & Res-UNet cải tiến (phần dư + attention + dilated conv) & Nắm bắt ranh giới tốt; phát hiện có u đạt 99,7\% & Trọng tâm là phân đoạn nhị phân; chưa phân loại 4 loại u \\
+\textbf{Nghiên cứu này (2026)} & \textbf{BRISC 2025} (5.830 ảnh, 4 lớp) & \textbf{Đối chuẩn ResNet50, EfficientNetB0, Swin-Tiny} & \textbf{Loại 170 ảnh trùng (105 rò rỉ Train--Test); đối chứng Pretrained/Scratch; đánh giá hiệu năng \& demo cục bộ} & \textbf{Lát cắt 2D đơn lẻ; BRISC chưa cung cấp mã bệnh nhân và chưa kiểm định lâm sàng} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Khởi đầu làn sóng học chuyển giao cho MRI não, Swati và cộng sự \cite{swati2019transfer} áp dụng tinh chỉnh theo khối (block-wise fine-tuning) trên VGG19 đối với tập CE-MRI (3.064 ảnh, 3 lớp u), đạt 94,82\% mà không cần phân đoạn vùng u thủ công. Hạn chế của VGG19 là kích thước khổng lồ ($\sim$144M tham số) và thiếu lớp \emph{No Tumor}. Kế tiếp, Deepak và Ameer \cite{deepak2019cnn} dùng mạng tiền huấn luyện GoogLeNet trích xuất đặc trưng sâu kết hợp bộ phân loại SVM/KNN trên cùng tập CE-MRI, đạt độ chính xác tới 98\% theo kiểm định bệnh nhân; tuy nhiên quy trình hai bước tách rời không tối ưu đầu-cuối (end-to-end) và vẫn chỉ xét 3 lớp u.
+
+Ở góc độ kiểm định khoa học, {\fontencoding{T1}\selectfont Bad\v{z}a} và {\fontencoding{T1}\selectfont Barjaktarovi\'{c}} \cite{badza2020cnn} xây dựng CNN 22 lớp huấn luyện từ đầu (đạt 96,56\% ở cấu hình 10-fold record-wise) và chỉ ra rằng các lát cắt giống nhau nằm lẫn giữa tập huấn luyện và kiểm tra có thể thổi phồng độ chính xác. Tuy vậy, CNN nông huấn luyện từ đầu bị giới hạn vùng tiếp nhận (receptive field) cục bộ. Khắc phục nhược điểm này, Al Bataineh và cộng sự \cite{albataineh2024hybrid} kết hợp Swin Transformer và ResNet50V2 cho bài toán 4 lớp, đạt 96,8\% và vượt các CNN đơn lẻ nhờ cơ chế tự chú ý toàn cục, nhưng mô hình lai làm tăng mạnh chi phí tính toán và chưa lượng hóa tác động của trọng số tiền huấn luyện.
+
+Tại Việt Nam, Lã Hoàng Quý và Phạm Toàn Định \cite{la2026resunet} đề xuất mô hình Res-UNet cải tiến tích hợp khối phần dư, cơ chế chú ý và tích chập giãn cho ảnh MRI u não, đạt độ chính xác nhận diện sự hiện diện khối u qua nhãn phân đoạn tới 99,7\%. Dù khẳng định sức mạnh của kết nối phần dư và chú ý trên ảnh y khoa, công trình tập trung vào phân đoạn nhị phân thay vì phân loại 4 loại u đa mặt phẳng.
+
+Như tổng hợp ở Bảng~\ref{tab:related_works}, khoảng trống hiện hữu là một thực nghiệm đối chuẩn chặt chẽ trên tập dữ liệu mới \textbf{BRISC 2025} \cite{fateh2026brisc} vừa xử lý triệt để rò rỉ dữ liệu, vừa so sánh trực diện CNN cổ điển, CNN gọn nhẹ và Vision Transformer ở cả hai chế độ Pretrained và From Scratch, gắn liền với chi phí triển khai thực tế.
+
+% =========================================================================
+% 3. PHAT BIEU BAI TOAN (1.5 diem)
+% =========================================================================
+\section{Phát biểu bài toán}
+
+\subsection{Bài toán}
+
+Bài toán được mô hình hóa là \textbf{phân loại ảnh MRI não đa lớp có giám sát}. Cho tập dữ liệu đã làm sạch $\mathcal{D} = \{(I_i, y_i)\}_{i=1}^{N}$:
+\begin{itemize}
+  \item \textbf{Đầu vào (Input):} Ảnh lát cắt MRI não T1 hai chiều $I_i$ thuộc một trong ba mặt phẳng (\emph{Axial}, \emph{Coronal}, \emph{Sagittal}), được tiền xử lý thành tensor chuẩn hóa $\mathbf{x}_i = \mathcal{T}(I_i) \in \mathbb{R}^{3 \times 224 \times 224}$.
+  \item \textbf{Đầu ra (Output):} Nhãn dự đoán $\hat{y}_i = \arg\max_{c \in \mathcal{Y}} p_{i,c}$ với $\mathcal{Y} = \{0\text{: Glioma},\, 1\text{: Meningioma},\, 2\text{: No Tumor},\, 3\text{: Pituitary}\}$ và vector xác suất hậu nghiệm $\mathbf{p}_i = \mathrm{Softmax}(f_\theta(\mathbf{x}_i)) \in \Delta^3$.
+\end{itemize}
+
+Mục tiêu là học tham số $\theta$ của mạng sâu $f_\theta$ nhằm tối đa hóa \textbf{Macro F1} và \textbf{Accuracy} trên tập kiểm tra độc lập, đồng thời duy trì độ trễ suy luận đơn ảnh đủ thấp cho ứng dụng tương tác.
+
+\subsection{Thuật toán và quy trình hiện thực}
+
+Hệ thống áp dụng nhóm thuật toán \textbf{Học có giám sát (Supervised Deep Learning)} \cite{goodfellow2016dl} với ba kiến trúc đại diện chạy trên cùng quy trình chuẩn hóa (Hình~\ref{fig:pipeline}).
+
+% --- HINH 1: SO DO FLOWCHART ---
+\begin{figure*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  node distance=0.35cm and 0.34cm,
+  box/.style={rectangle, rounded corners=3pt, draw=cBorder, thick, fill=cLightBg,
+              align=center, font=\scriptsize, minimum height=0.95cm, inner sep=3.5pt},
+  stage/.style={rectangle, rounded corners=3pt, draw=cSwin, thick, fill=blue!6,
+                align=center, font=\scriptsize, minimum height=0.95cm, inner sep=3.5pt},
+  arr/.style={-{Stealth[length=2mm]}, thick, draw=cBorder}
+]
+  \node[box, text width=2.15cm] (raw) {\textbf{1. Dữ liệu thô}\\BRISC 2025\\6.000 ảnh MRI T1};
+  \node[box, right=of raw, text width=2.55cm] (clean) {\textbf{2. EDA \& Làm sạch}\\0 ảnh lỗi; loại 170 trùng\\(MD5+pHash; 105 rò rỉ)};
+  \node[box, right=of clean, text width=2.3cm] (split) {\textbf{3. Chia phân tầng}\\Seed=42 (5.830 ảnh)\\4.118 / 727 / 985};
+  \node[box, right=of split, text width=2.55cm] (prep) {\textbf{4. Tiền xử lý \& Aug.}\\RGB, Resize $224{\times}224$\\ImageNet Norm\\Augment chỉ Train};
+  \node[stage, right=of prep, text width=2.95cm] (train) {\textbf{5. Học chuyển giao 2 g.đoạn}\\Freeze 3 ep ($\eta{=}10^{-3}$)\\Full Fine-tune + Cosine\\Weighted CE + Early Stop};
+  \node[box, right=of train, text width=2.3cm] (eval) {\textbf{6. Đánh giá \& Demo}\\Test 1 lần (985 ảnh)\\Parity check \& App\\Streamlit / FastAPI};
+
+  \draw[arr] (raw) -- (clean);
+  \draw[arr] (clean) -- (split);
+  \draw[arr] (split) -- (prep);
+  \draw[arr] (prep) -- (train);
+  \draw[arr] (train) -- (eval);
+\end{tikzpicture}%
+}
+\caption{Sơ đồ tổng thể quy trình khai phá dữ liệu, huấn luyện học chuyển giao hai giai đoạn và triển khai hệ thống \emph{NeuroScan MRI}.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsubsection{Ba kiến trúc học sâu đối chuẩn}
+
+\textbf{ResNet50} \cite{he2016resnet} dùng kết nối phần dư dạng nút thắt cổ chai ($1{\times}1 \rightarrow 3{\times}3 \rightarrow 1{\times}1$) chống suy giảm gradient:
+\begin{equation}
+  \mathbf{h}_{\ell+1} = \sigma\bigl(\mathcal{F}(\mathbf{h}_\ell, \{W_k\}) + W_s \mathbf{h}_\ell\bigr).
+\end{equation}
+Khởi tạo từ trọng số \texttt{IMAGENET1K\_V2}, lớp đầu ra thay bằng $\mathrm{Dropout}(0{,}3) \rightarrow \mathrm{Linear}(2048, 4)$ (23,52M tham số).
+
+\textbf{EfficientNetB0} \cite{tan2019efficientnet} cân bằng chiều sâu $d{=}\alpha^\phi$, chiều rộng $w{=}\beta^\phi$ và độ phân giải $r{=}\gamma^\phi$ ($\alpha\beta^2\gamma^2 \approx 2$) dựa trên khối \emph{MBConv} (tích chập tách chiều sâu kèm chú ý kênh \emph{Squeeze-and-Excitation}). Khởi tạo từ \texttt{IMAGENET1K\_V1} với lớp cuối $\mathrm{Linear}(1280, 4)$, mô hình chỉ có 4,01M tham số.
+
+\textbf{Swin Transformer (\texttt{swin\_tiny})} \cite{liu2021swin} chia ảnh thành các mảng $4{\times}4$, giảm độ phân giải phân cấp qua 4 tầng và tính tự chú ý cục bộ trong cửa sổ $M{\times}M$ ($M{=}7$, W-MSA) xen kẽ cửa sổ dịch chuyển (SW-MSA) với độ phức tạp tuyến tính $O(HW)$:
+\begin{equation}
+  \mathrm{Attention}(Q, K, V) = \mathrm{Softmax}\!\left(\frac{QK^\top}{\sqrt{d}} + B\right)V,
+\end{equation}
+với $B \in \mathbb{R}^{M^2 \times M^2}$ là thiên lệch vị trí tương đối. Chúng tôi sử dụng \nolinkurl{swin_tiny_patch4_window7_224} từ \texttt{timm} (27,52M tham số).
+
+\subsubsection{Hàm mất mát, tối ưu hóa và chiến lược huấn luyện}
+
+Để bù mất cân bằng lớp, hàm mất mát \textbf{Weighted Cross-Entropy} được tính với trọng số chỉ suy ra từ tập Train:
+\begin{equation}
+  w_c = \frac{N_{\text{train}}}{K \cdot N_c}, \qquad
+  \mathcal{L}_{\text{WCE}} = -\frac{\sum_{i=1}^{B} w_{y_i} \log p_{i, y_i}}{\sum_{i=1}^{B} w_{y_i}},
+\end{equation}
+trong đó $K{=}4$, $N_{\text{train}}{=}4.118$, $B{=}32$. Quá trình học chuyển giao dùng Mixed Precision (AMP FP16), cắt chuẩn gradient $\|\nabla\theta\|_2 \le 1{,}0$, tối đa 30 epoch theo hai giai đoạn: (1) \emph{Epoch 1--3} đóng băng backbone, chỉ huấn luyện tầng phân loại ($\eta_{\text{head}}{=}10^{-3}$); (2) \emph{Từ Epoch 4} mở băng toàn mạng với lịch Cosine Annealing (kèm khởi động tuyến tính $\eta_0(e{+}1)/w$ khi $e < w$):
+\begin{equation}
+  \eta(e) = \eta_0 \left[0{,}01 + 0{,}495\left(1 + \cos\!\left(\pi \cdot \frac{e - w}{E - w}\right)\right)\right].
+\end{equation}
+Tham số đặc thù theo họ mạng gồm: ResNet50 dùng Adam ($\eta_0{=}10^{-4}$); EfficientNetB0 dùng Adam ($\eta_0{=}3{\times}10^{-4}$); Swin-Tiny dùng AdamW ($\eta_0{=}10^{-4}$, weight decay $0{,}05$, warmup $w{=}2$). \emph{Early Stopping} (patience 5) chọn checkpoint có \emph{Val Macro F1} cao nhất để đánh giá một lần duy nhất trên Test qua các chỉ số Accuracy và $\mathrm{Macro\text{-}F1} = \frac{1}{K}\sum_{c=0}^{K-1} \frac{2\mathrm{Prec}_c\mathrm{Rec}_c}{\mathrm{Prec}_c+\mathrm{Rec}_c}$.
+
+\subsubsection{Ví dụ minh họa suy luận}
+Xét lát cắt kiểm tra \nolinkurl{brisc2025_test_00487_me_sa_t1.jpg} (Sagittal T1, $234{\times}216$, RGB, nhãn thật \emph{Meningioma}; ảnh gốc minh họa ở Hình~\ref{fig:mri_samples}(b), khối u nằm sát đỉnh vỏ não). Sau chuẩn hóa kênh RGB, resize $224{\times}224$ và chuẩn hóa ImageNet, ResNet50 dự đoán nhầm là \emph{No Tumor} ($86{,}64\%$), trong khi EfficientNetB0 nhận đúng \emph{Meningioma} ($92{,}55\%$) và Swin-Tiny đạt độ tin cậy tuyệt đối $100{,}00\%$, minh họa ưu thế nắm bắt cấu trúc biên sát vỏ sọ của Swin Transformer.
+
+% =========================================================================
+% 4. THUC NGHIEM (2.0 diem)
+% =========================================================================
+\section{Thực nghiệm}
+
+\subsection{Dữ liệu và tiền xử lý}
+
+\subsubsection{Phân tích khám phá dữ liệu (EDA)}
+Tập dữ liệu gốc \textbf{BRISC 2025} \cite{fateh2026brisc} gồm 6.000 ảnh MRI T1 (5.000 Train, 1.000 Test) được bác sĩ chẩn đoán hình ảnh rà soát nhãn. Phân tích toàn bộ tệp ảnh (\texttt{image\_stats.csv}, \texttt{errors.csv}) ghi nhận: (i) \textbf{0 ảnh lỗi}; (ii) không đồng nhất kênh màu giữa \textbf{2.866 ảnh xám \texttt{L}} (47,77\%) và \textbf{3.134 ảnh \texttt{RGB}} (52,23\%); (iii) \textbf{183 độ phân giải khác nhau}, chủ yếu $512{\times}512$ (4.881 ảnh; 81,35\%), $369{\times}369$ (363) và $216{\times}369$ (354); (iv) ba mặt phẳng giải phẫu cân bằng gồm \emph{Axial} (1.993), \emph{Coronal} (1.981) và \emph{Sagittal} (2.026); và (v) cường độ sáng trung bình dao động rộng từ $13{,}69$ đến $137{,}76$ (trung bình $44{,}47$).
+
+\subsubsection{Làm sạch trùng lặp, định lượng rò rỉ và phân chia dữ liệu}
+Bằng kết hợp mã băm MD5 và băm trực quan pHash (\texttt{duplicates.csv}), chúng tôi phát hiện \textbf{170 ảnh trùng lặp}: 50 ảnh trùng tuyệt đối MD5 và 120 ảnh có khoảng cách Hamming pHash bằng 0. Đáng chú ý, có \textbf{105 cặp trùng xuyên tập giữa Train và Test}, 50 cặp trùng nội bộ Train và 15 cặp trùng nội bộ Test (tập trung chủ yếu ở \emph{Meningioma} với 129 ảnh). Với mọi cặp xuyên tập, bản sao trong Train bị loại bỏ để bảo toàn tính độc lập của tập Test. Thực nghiệm đối chứng trên ResNet50 xác nhận: nếu chưa lọc trùng (tập gốc 4.250/750/1.000 còn 105 cặp rò rỉ), Test Accuracy bị thổi phồng giả lên \textbf{98,70\%} (Macro F1 \textbf{98,83\%}, chỉ sót 1 ca \emph{Meningioma}), cao hơn \textbf{$+3{,}27$ điểm phần trăm} so với đánh giá trung thực \textbf{95,43\%} sau làm sạch.
+
+Sau làm sạch còn \textbf{5.830 ảnh}. Tập Test sạch gồm đúng \textbf{985 ảnh} (16,90\%) được giữ nguyên không đụng chạm trong quá trình huấn luyện. 4.845 ảnh huấn luyện sạch còn lại được chia phân tầng (\emph{Stratified Split}, $\mathrm{seed}=42$) theo tỷ lệ 85/15 thành \textbf{4.118 Train} (70,63\%) và \textbf{727 Validation} (12,47\%). Kiểm tra độc lập qua \texttt{check\_pipeline.py} xác nhận 0 dòng trùng lặp, 0 ảnh lỗi và 0 chồng lấn giữa cả ba tập. Bảng~\ref{tab:dataset} và Hình~\ref{fig:class_dist} thể hiện phân bố chi tiết 4 lớp và bộ trọng số lớp cân bằng xử lý tỷ lệ mất cân bằng $\mathrm{IR}=1{,}356$ trên Train ($2{,}174$ trên Test).
+
+\begin{table}[t]
+\centering
+\caption{Phân bố số lượng ảnh theo lớp sau làm sạch (5.830 ảnh) và trọng số lớp tính trên tập Train}
+\label{tab:dataset}
+\footnotesize
+\renewcommand{\arraystretch}{1.1}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrc@{}}
+\toprule
+\textbf{Lớp} & \textbf{Gốc} & \textbf{Trùng} & \textbf{Train} & \textbf{Val} & \textbf{Test} & \textbf{Trọng số $w_c$} \\
+\midrule
+Glioma (0)       & 1.401 & 4   & 972   & 172 & 253 & 1,0592 \\
+Meningioma (1)   & 1.635 & 129 & 1.030 & 182 & 294 & 0,9995 \\
+No Tumor (2)     & 1.207 & 13  & 898   & 158 & 138 & 1,1464 \\
+Pituitary (3)    & 1.757 & 24  & 1.218 & 215 & 300 & 0,8452 \\
+\midrule
+\textbf{Tổng} & \textbf{6.000} & \textbf{170} & \textbf{4.118} & \textbf{727} & \textbf{985} & \textbf{IR = 1,356} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar=3.5pt,
+    bar width=6pt,
+    width=\columnwidth,
+    height=3.85cm,
+    ylabel={Số lượng ảnh},
+    symbolic x coords={Glioma, Meningioma, No Tumor, Pituitary},
+    xtick=data,
+    ymin=0, ymax=1440,
+    ymajorgrids=true,
+    grid style=dashed,
+    legend style={at={(0.5,1.02)}, anchor=south, legend columns=3, draw=none, font=\scriptsize},
+    nodes near coords,
+    every node near coord/.append style={font=\tiny, /pgf/number format/1000 sep={.}},
+    yticklabel style={/pgf/number format/1000 sep={.}},
+    tick label style={font=\scriptsize},
+    label style={font=\footnotesize},
+    enlarge x limits=0.19,
+]
+\addplot[fill=cSwin!85, draw=cSwin] coordinates {(Glioma,972) (Meningioma,1030) (No Tumor,898) (Pituitary,1218)};
+\addplot[fill=cEffNet!85, draw=cEffNet] coordinates {(Glioma,172) (Meningioma,182) (No Tumor,158) (Pituitary,215)};
+\addplot[fill=cResNet!85, draw=cResNet] coordinates {(Glioma,253) (Meningioma,294) (No Tumor,138) (Pituitary,300)};
+\legend{Train (4.118), Val (727), Test (985)}
+\end{axis}
+\end{tikzpicture}
+\caption{Phân bố 4 lớp trên các tập Train, Validation và Test sau làm sạch BRISC 2025 (5.830 ảnh).}
+\label{fig:class_dist}
+\end{figure}
+
+\subsubsection{Tiền xử lý và tăng cường dữ liệu}
+Mọi ảnh được chuyển sang RGB 3 kênh, thay đổi kích thước về $224{\times}224$ và chuẩn hóa theo thông số ImageNet ($\mu{=}(0{,}485;0{,}456;0{,}406)$, $\sigma{=}(0{,}229;0{,}224;0{,}225)$). Riêng tập Train áp dụng tăng cường dữ liệu bảo toàn giải phẫu: \texttt{RandomResizedCrop} (diện tích $80\text{--}100\%$, tỷ lệ $0{,}9\text{--}1{,}1$), lật ngang ($p{=}0{,}5$), xoay $\pm 15^\circ$ ($p{=}0{,}5$), tịnh tiến $5\%$ ($p{=}0{,}3$) và chỉnh sáng/tương phản $\pm 20\%$ ($p{=}0{,}5$); tuyệt đối \textbf{không} lật dọc nhằm giữ hướng giải phẫu sọ não.
+
+\subsection{Kết quả thực nghiệm và thảo luận}
+
+Tất cả mô hình được huấn luyện trên GPU \textbf{NVIDIA Tesla T4} (PyTorch + \texttt{timm}, batch size 32, seed 42) và đánh giá trên cùng 985 ảnh Test.
+
+\subsubsection{Hiệu suất tổng thể và đối chứng Học chuyển giao}
+Bảng~\ref{tab:main_results} và Hình~\ref{fig:pretrained_vs_scratch} đối chiếu toàn diện giữa \textbf{Pretrained ImageNet} (tối đa 30 epoch, patience 5) và \textbf{From Scratch} (cùng ngân sách 60 epoch, patience 10, $\mathrm{freeze\_epochs}=0$).
+
+\begin{table*}[t]
+\centering
+\caption{So sánh hiệu suất phân loại và hiệu quả tính toán của ba mô hình trên tập Test (985 ảnh, GPU Tesla T4)}
+\label{tab:main_results}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{4.8pt}
+\begin{tabular}{@{}llcccccccc@{}}
+\toprule
+\textbf{Chế độ} & \textbf{Mô hình} & \textbf{Best/Tổng Ep.} & \textbf{Acc. (\%)} & \textbf{Prec. M. (\%)} & \textbf{Rec. M. (\%)} & \textbf{F1 M. (\%)} & \textbf{Tham số} & \textbf{Train (phút)} & \textbf{Lat. B=1 (ms)} \\
+\midrule
+\multirow{3}{*}{\textbf{Pretrained}}
+  & \textbf{Swin-Tiny}       & 13 / 18 & \textbf{97,56} & \textbf{96,70} & \textbf{97,94} & \textbf{97,24} & 27,52M & 12,2 & 13,03 \\
+  & \textbf{EfficientNetB0}  & 20 / 25 & 97,06          & 96,16          & 97,51          & 96,72          & \textbf{4,01M} & 14,4 & 8,22 \\
+  & \textbf{ResNet50}        & 9 / 14  & 95,43          & 93,98          & 96,07          & 94,65          & 23,52M & \textbf{7,0} & \textbf{6,68} \\
+\midrule
+\multirow{3}{*}{\textbf{From Scratch}}
+  & Swin-Tiny                & 4 / 14  & 70,46          & 71,63          & 72,31          & 71,20          & 27,52M & 9,4  & 12,99 \\
+  & EfficientNetB0           & 46 / 56 & 95,23          & 93,91          & 95,86          & 94,59          & 4,01M  & 31,2 & 11,84 \\
+  & ResNet50                 & 53 / 60 & 95,13          & 94,38          & 95,82          & 94,96          & 23,52M & 35,8 & 5,89 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    ybar=6pt,
+    bar width=11pt,
+    width=\columnwidth,
+    height=3.8cm,
+    ylabel={Test Accuracy (\%)},
+    symbolic x coords={ResNet50, EfficientNetB0, Swin-Tiny},
+    xtick=data,
+    ymin=62, ymax=106,
+    ymajorgrids=true,
+    grid style=dashed,
+    legend style={at={(0.5,1.02)}, anchor=south, legend columns=2, draw=none, font=\scriptsize},
+    nodes near coords,
+    every node near coord/.append style={font=\tiny, yshift=1pt, /pgf/number format/use comma, /pgf/number format/fixed, /pgf/number format/precision=2},
+    tick label style={font=\scriptsize},
+    label style={font=\footnotesize},
+    enlarge x limits=0.25,
+]
+\addplot[fill=cSwin!88, draw=cSwin] coordinates {(ResNet50,95.43) (EfficientNetB0,97.06) (Swin-Tiny,97.56)};
+\addplot[fill=gray!45, draw=gray!80] coordinates {(ResNet50,95.13) (EfficientNetB0,95.23) (Swin-Tiny,70.46)};
+\legend{Pretrained ImageNet (30 ep), From Scratch (60 ep)}
+\end{axis}
+\end{tikzpicture}
+\caption{Đối chiếu Test Accuracy giữa Học chuyển giao (Pretrained) và Huấn luyện từ đầu (From Scratch, ngân sách 60 epoch) trên 985 ảnh Test.}
+\label{fig:pretrained_vs_scratch}
+\end{figure}
+
+Ba phát hiện định lượng nổi bật từ thực nghiệm:
+\begin{enumerate}
+  \item \textbf{Swin-Tiny dẫn đầu toàn diện:} Đạt \textbf{97,56\% Accuracy} và \textbf{97,24\% Macro F1}, vượt EfficientNetB0 ($+0{,}50\%$) và ResNet50 ($+2{,}13\%$) nhờ tự chú ý theo cửa sổ trượt nắm bắt cả đặc trưng cục bộ lẫn tính đối xứng hai bán cầu não.
+  \item \textbf{Khác biệt sâu sắc về thiên kiến quy nạp (\emph{inductive bias}):} Khi huấn luyện từ đầu đủ 60 epoch, hai mô hình CNN vẫn đạt trên 95\% (ResNet50 95,13\%, EfficientNetB0 95,23\%) nhưng tốn tới \textbf{31,2--35,8 phút} (nếu giới hạn ngắn 15 epoch, ResNet50 chỉ đạt 90,05\%); học chuyển giao giúp rút ngắn thời gian huấn luyện gấp \textbf{5,1 lần} ở ResNet50 ($35{,}8 \rightarrow 7{,}0$ phút) và \textbf{2,2 lần} ở EfficientNetB0 ($31{,}2 \rightarrow 14{,}4$ phút, đồng thời tăng $+1{,}83\%$ Accuracy). Ngược lại, với \textbf{Swin-Tiny}, học chuyển giao mang tính sống còn: tăng vọt \textbf{$+27{,}10$ điểm phần trăm} ($70{,}46\% \rightarrow 97{,}56\%$) vì Vision Transformer thiếu tính cục bộ bẩm sinh của tích chập trên tập $\sim$4.118 ảnh.
+  \item \textbf{Cân bằng độ chính xác -- chi phí:} EfficientNetB0 tối ưu nhất về kích thước (4,01M tham số, nhẹ hơn Swin-Tiny 6,9 lần nhưng chỉ kém 0,50\% Accuracy); ResNet50 huấn luyện nhanh nhất (7,0 phút) và độ trễ GPU thấp nhất (6,68\,ms/ảnh).
+\end{enumerate}
+
+\subsubsection{Động học hội tụ qua Learning Curves}
+Hình~\ref{fig:learning_curves} cho thấy rõ hiệu quả chiến lược 2 giai đoạn: trong 3 epoch đóng băng, cả ba mô hình đạt $88{,}1\text{--}90{,}4\%$ Val Macro F1; ngay khi mở băng tại epoch 4, hiệu suất bật tăng mạnh (Swin-Tiny đạt 95,60\%, ResNet50 đạt 93,72\%) và hội tụ ở mức $99{,}30\text{--}99{,}46\%$ Val Macro F1 (Val Loss $<0{,}056$) trước khi dừng bởi Early Stopping.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=\columnwidth,
+    height=3.75cm,
+    xlabel={Epoch},
+    ylabel={Val Macro F1 (\%)},
+    xmin=1, xmax=25,
+    ymin=84, ymax=101,
+    ymajorgrids=true,
+    xmajorgrids=true,
+    grid style=dashed,
+    legend style={at={(0.98,0.06)}, anchor=south east, font=\scriptsize, fill=white, fill opacity=0.85},
+    tick label style={font=\scriptsize},
+    label style={font=\footnotesize},
+]
+\addplot[color=cSwin, thick, mark=*, mark size=1.2pt] coordinates {
+  (1,87.42) (2,88.57) (3,90.43) (4,95.60) (5,95.89) (6,97.74) (7,98.35) (8,97.95)
+  (9,98.08) (10,98.89) (11,98.70) (12,98.94) (13,99.44) (14,98.91) (15,98.76) (16,98.49) (17,98.33) (18,99.30)
+};
+\addplot[color=cEffNet, thick, mark=square*, mark size=1.1pt] coordinates {
+  (1,89.46) (2,90.09) (3,90.23) (4,88.66) (5,97.66) (6,97.42) (7,97.82) (8,98.47)
+  (9,98.78) (10,98.46) (11,99.02) (12,99.03) (13,99.03) (14,99.20) (15,99.33) (16,99.35)
+  (17,99.18) (18,99.32) (19,99.33) (20,99.46) (21,99.06) (22,99.35) (23,99.35) (24,99.06) (25,99.20)
+};
+\addplot[color=cResNet, thick, mark=triangle*, mark size=1.3pt] coordinates {
+  (1,86.51) (2,87.37) (3,88.14) (4,93.72) (5,96.56) (6,98.34) (7,98.32) (8,98.48)
+  (9,99.30) (10,98.92) (11,99.16) (12,99.03) (13,98.90) (14,99.17)
+};
+\draw[dashed, thick, gray] (axis cs:3.5,84) -- (axis cs:3.5,101);
+\node[anchor=west, font=\tiny, color=gray!80!black, fill=white, inner sep=1pt] at (axis cs:3.8,86.4) {Mở băng};
+\legend{Swin-Tiny (best 13), EfficientNetB0 (best 20), ResNet50 (best 9)}
+\end{axis}
+\end{tikzpicture}
+\caption{Đường cong học (Val Macro F1 theo epoch) của ba mô hình Pretrained. Vạch đứt đánh dấu bước chuyển sang tinh chỉnh toàn mạng.}
+\label{fig:learning_curves}
+\end{figure}
+
+\subsubsection{Phân tích từng lớp, Ma trận nhầm lẫn và Kiểm thử triển khai}
+Bảng~\ref{tab:per_class} và Hình~\ref{fig:cm} chỉ rõ hai lớp \emph{Glioma} và \emph{Pituitary} đều đạt F1 rất cao ($98{,}43\text{--}99{,}33\%$; Swin-Tiny đạt \textbf{100\% Precision} cho \emph{Pituitary}); đồng thời Swin-Tiny và EfficientNetB0 đạt \textbf{100\% Recall} (138/138) trên \emph{No Tumor}. Điểm nghẽn lớn nhất nằm ở nhầm lẫn \textbf{\emph{Meningioma} $\rightarrow$ \emph{No Tumor}} do các u màng não nhỏ sát rìa sọ dễ hòa lẫn nền vỏ não: ResNet50 bỏ sót \textbf{35/294} ca (11,9\%), EfficientNetB0 giảm còn \textbf{17 ca} (5,8\%) và Swin-Tiny chỉ còn \textbf{15 ca} (5,1\%) -- giảm \textbf{57,1\%} lỗi âm tính giả so với ResNet50.
+
+\begin{table*}[t]
+\centering
+\caption{Chỉ số phân loại theo từng lớp (Precision / Recall / F1-score, \%) của 3 mô hình Pretrained trên tập Test (985 ảnh)}
+\label{tab:per_class}
+\footnotesize
+\renewcommand{\arraystretch}{1.12}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lc ccc ccc ccc@{}}
+\toprule
+\multirow{2}{*}{\textbf{Lớp tổn thương}} & \multirow{2}{*}{\textbf{Support}}
+  & \multicolumn{3}{c}{\textbf{ResNet50}}
+  & \multicolumn{3}{c}{\textbf{EfficientNetB0}}
+  & \multicolumn{3}{c}{\textbf{Swin-Tiny}} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-8}\cmidrule(lr){9-11}
+ & & Prec. & Rec. & F1 & Prec. & Rec. & F1 & Prec. & Rec. & F1 \\
+\midrule
+Glioma           & 253 & \textbf{98,82} & \textbf{99,60} & \textbf{99,21} & 98,05 & 99,21 & 98,62 & 97,67 & 99,21 & 98,43 \\
+Meningioma       & 294 & 98,44 & 86,05 & 91,83 & 98,90 & 91,50 & 95,05 & \textbf{98,92} & \textbf{93,88} & \textbf{96,34} \\
+No Tumor         & 138 & 79,65 & 99,28 & 88,39 & 89,03 & \textbf{100,00} & 94,20 & \textbf{90,20} & \textbf{100,00} & \textbf{94,85} \\
+Pituitary Tumor  & 300 & 99,00 & \textbf{99,33} & 99,17 & 98,68 & \textbf{99,33} & 99,00 & \textbf{100,00} & 98,67 & \textbf{99,33} \\
+\midrule
+\textbf{Macro Average} & \textbf{985} & 93,98 & 96,07 & 94,65 & 96,16 & 97,51 & 96,72 & \textbf{96,70} & \textbf{97,94} & \textbf{97,24} \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[scale=0.9, transform shape]
+  % (a) ResNet50
+  \begin{scope}[xshift=0cm]
+    \node[font=\footnotesize\bfseries] at (1.215, 0.90) {(a) ResNet50 (Acc: 95,43\%)};
+    \foreach \lbl/\i in {Gl/0, Me/1, No/2, Pi/3}{
+      \node[font=\scriptsize] at (\i*0.81, 0.53) {\lbl};
+      \node[font=\scriptsize, anchor=east] at (-0.45, -\i*0.81) {\lbl};
+    }
+    \cmcell{0}{0}{252}{99.6}\cmcell{1}{0}{1}{0.4}\cmcell{2}{0}{0}{0.0}\cmcell{3}{0}{0}{0.0}
+    \cmcell{0}{1}{3}{1.0}\cmcell{1}{1}{253}{86.1}\cmcell{2}{1}{35}{11.9}\cmcell{3}{1}{3}{1.0}
+    \cmcell{0}{2}{0}{0.0}\cmcell{1}{2}{1}{0.7}\cmcell{2}{2}{137}{99.3}\cmcell{3}{2}{0}{0.0}
+    \cmcell{0}{3}{0}{0.0}\cmcell{1}{3}{2}{0.7}\cmcell{2}{3}{0}{0.0}\cmcell{3}{3}{298}{99.3}
+    \node[font=\scriptsize] at (1.215, -2.98) {Nhãn dự đoán};
+    \node[font=\scriptsize, rotate=90] at (-1.1, -1.215) {Nhãn thật};
+  \end{scope}
+
+  % (b) EfficientNetB0
+  \begin{scope}[xshift=5.5cm]
+    \node[font=\footnotesize\bfseries] at (1.215, 0.90) {(b) EfficientNetB0 (Acc: 97,06\%)};
+    \foreach \lbl/\i in {Gl/0, Me/1, No/2, Pi/3}{
+      \node[font=\scriptsize] at (\i*0.81, 0.53) {\lbl};
+      \node[font=\scriptsize, anchor=east] at (-0.45, -\i*0.81) {\lbl};
+    }
+    \cmcell{0}{0}{251}{99.2}\cmcell{1}{0}{2}{0.8}\cmcell{2}{0}{0}{0.0}\cmcell{3}{0}{0}{0.0}
+    \cmcell{0}{1}{4}{1.4}\cmcell{1}{1}{269}{91.5}\cmcell{2}{1}{17}{5.8}\cmcell{3}{1}{4}{1.4}
+    \cmcell{0}{2}{0}{0.0}\cmcell{1}{2}{0}{0.0}\cmcell{2}{2}{138}{100.0}\cmcell{3}{2}{0}{0.0}
+    \cmcell{0}{3}{1}{0.3}\cmcell{1}{3}{1}{0.3}\cmcell{2}{3}{0}{0.0}\cmcell{3}{3}{298}{99.3}
+    \node[font=\scriptsize] at (1.215, -2.98) {Nhãn dự đoán};
+  \end{scope}
+
+  % (c) Swin-Tiny
+  \begin{scope}[xshift=11.0cm]
+    \node[font=\footnotesize\bfseries] at (1.215, 0.90) {(c) Swin-Tiny (Acc: 97,56\%)};
+    \foreach \lbl/\i in {Gl/0, Me/1, No/2, Pi/3}{
+      \node[font=\scriptsize] at (\i*0.81, 0.53) {\lbl};
+      \node[font=\scriptsize, anchor=east] at (-0.45, -\i*0.81) {\lbl};
+    }
+    \cmcell{0}{0}{251}{99.2}\cmcell{1}{0}{2}{0.8}\cmcell{2}{0}{0}{0.0}\cmcell{3}{0}{0}{0.0}
+    \cmcell{0}{1}{3}{1.0}\cmcell{1}{1}{276}{93.9}\cmcell{2}{1}{15}{5.1}\cmcell{3}{1}{0}{0.0}
+    \cmcell{0}{2}{0}{0.0}\cmcell{1}{2}{0}{0.0}\cmcell{2}{2}{138}{100.0}\cmcell{3}{2}{0}{0.0}
+    \cmcell{0}{3}{3}{1.0}\cmcell{1}{3}{1}{0.3}\cmcell{2}{3}{0}{0.0}\cmcell{3}{3}{296}{98.7}
+    \node[font=\scriptsize] at (1.215, -2.98) {Nhãn dự đoán};
+  \end{scope}
+\end{tikzpicture}
+\caption{Ma trận nhầm lẫn (số ảnh và \% theo hàng) trên 985 ảnh Test của ba mô hình Pretrained (Gl: Glioma, Me: Meningioma, No: No Tumor, Pi: Pituitary).}
+\label{fig:cm}
+\end{figure*}
+
+Về triển khai, cả ba mô hình được tích hợp vào hệ thống \emph{NeuroScan MRI} chạy cục bộ (Streamlit + FastAPI/Web Studio, không lưu ảnh người dùng xuống đĩa). Kiểm thử đối chiếu (\texttt{verify\_pipeline.py}) xác nhận sai lệch xác suất $< 10^{-7}$ trên 4 định dạng đầu vào kỹ thuật và độ tương khớp Top-1 đạt \textbf{100\%} (24/24 lượt) trên 8 ảnh MRI thực đủ 4 lớp giữa ứng dụng CPU và tệp dự đoán Colab Tesla T4 (độ lệch xác suất cực đại $0{,}003804$).
+
+% =========================================================================
+% 5. KET LUAN (1.0 diem)
+% =========================================================================
+\section{Kết luận}
+
+Đồ án đã xây dựng hoàn chỉnh quy trình khai phá dữ liệu, đối chuẩn công bằng ba kiến trúc học sâu trên tập BRISC 2025 và đóng gói hệ thống ứng dụng cục bộ. Khâu làm sạch loại bỏ 170 ảnh trùng (105 cặp rò rỉ Train--Test, vốn làm ảo hóa kết quả ResNet50 thêm $+3{,}27\%$) bảo đảm đánh giá khách quan. Thực nghiệm tổng kết ưu và nhược điểm từng phương pháp:
+\begin{itemize}
+  \item \textbf{Swin-Tiny:} Chính xác nhất (97,56\% Acc; 97,24\% Macro F1), giảm 57,1\% lỗi bỏ sót \emph{Meningioma}; nhưng nhiều tham số nhất (27,52M), trễ nhất (13,03\,ms) và phụ thuộc sống còn vào tiền huấn luyện ($+27{,}10\%$).
+  \item \textbf{EfficientNetB0:} Cân bằng độ chính xác -- chi phí xuất sắc (97,06\% Acc chỉ với 4,01M tham số; giảm 2,2 lần thời gian huấn luyện so với From Scratch); hội tụ chậm hơn ResNet50 (14,4 phút).
+  \item \textbf{ResNet50:} Huấn luyện nhanh nhất (7,0 phút, nhanh gấp 5,1 lần bản From Scratch 60 epoch), suy luận nhanh nhất (6,68\,ms), F1 \emph{Glioma} đạt 99,21\%; song dễ bỏ sót u màng não nhỏ (35 ca nhầm thành \emph{No Tumor}).
+\end{itemize}
+
+\textbf{Hướng phát triển:} (1) Tích hợp AI giải thích (Grad-CAM và Attention Rollout) khoanh vùng nghi ngờ hỗ trợ bác sĩ; (2) Kết hợp mô hình (\emph{Ensemble}) hoặc chưng cất tri thức từ Swin-Tiny sang EfficientNetB0 và lượng tử hóa ONNX/INT8 cho thiết bị biên; (3) Mở rộng sang MRI 3D đa chuỗi xung (T1CE, T2, FLAIR) kèm kiểm định theo mã bệnh nhân trong môi trường lâm sàng thực tế.
+
+% =========================================================================
+% TAI LIEU THAM KHAO (0.5 diem)
+% =========================================================================
+\begin{thebibliography}{10}
+
+\bibitem{fateh2026brisc}
+A.~Fateh, Y.~Rezvani, S.~Moayedi, S.~Rezvani, F.~Fateh, M.~Fateh, and V.~Abolghasemi, ``BRISC: Annotated Dataset for Brain Tumor Segmentation and Classification,'' \emph{Scientific Data}, vol.~13, 2026, art.~361.
+
+\bibitem{swati2019transfer}
+Z.~N.~K.~Swati, Q.~Zhao, M.~Kabir, F.~Ali, Z.~Ali, S.~Ahmed, and J.~Lu, ``Brain tumor classification for MR images using transfer learning and fine-tuning,'' \emph{Computerized Medical Imaging and Graphics}, vol.~75, 2019, pp.~34--46.
+
+\bibitem{deepak2019cnn}
+S.~Deepak and P.~M.~Ameer, ``Brain tumor classification using deep CNN features via transfer learning,'' \emph{Computers in Biology and Medicine}, vol.~111, 2019, art.~103345, pp.~1--7.
+
+\bibitem{badza2020cnn}
+M.~M.~{\fontencoding{T1}\selectfont Bad\v{z}a} and M.~{\fontencoding{T1}\selectfont \v{C}.~Barjaktarovi\'{c}}, ``Classification of Brain Tumors from MRI Images Using a Convolutional Neural Network,'' \emph{Applied Sciences}, vol.~10, no.~6, 2020, art.~1999, pp.~1--17.
+
+\bibitem{albataineh2024hybrid}
+A.~F.~Al~Bataineh, K.~M.~O.~Nahar, H.~Khafajeh, G.~Samara, R.~H.~Alazaidah, A.~Nasayreh, A.~Bashkami, H.~Gharaibeh, and W.~Dawaghreh, ``Enhanced Magnetic Resonance Imaging-Based Brain Tumor Classification with a Hybrid Swin Transformer and ResNet50V2 Model,'' \emph{Applied Sciences}, vol.~14, no.~22, 2024, art.~10154, pp.~1--22.
+
+\bibitem{la2026resunet}
+Lã Hoàng Quý và Phạm Toàn Định, ``Phân đoạn ảnh cộng hưởng từ u não sử dụng thuật toán Res-UNet cải tiến,'' \emph{Tạp chí Khoa học Đại học Cần Thơ}, tập~62, số chuyên đề Khoa học tự nhiên ĐBSCL, 2026, tr.~72--81.
+
+\bibitem{he2016resnet}
+K.~He, X.~Zhang, S.~Ren, and J.~Sun, ``Deep Residual Learning for Image Recognition,'' \emph{Proceedings of the IEEE Conference on Computer Vision and Pattern Recognition (CVPR)}, Las Vegas, NV, USA, Jun.~27--30, 2016, pp.~770--778.
+
+\bibitem{tan2019efficientnet}
+M.~Tan and Q.~V.~Le, ``EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks,'' \emph{Proceedings of the 36th International Conference on Machine Learning (ICML)}, Long Beach, CA, USA, Jun.~9--15, 2019, pp.~6105--6114.
+
+\bibitem{liu2021swin}
+Z.~Liu, Y.~Lin, Y.~Cao, H.~Hu, Y.~Wei, Z.~Zhang, S.~Lin, and B.~Guo, ``Swin Transformer: Hierarchical Vision Transformer using Shifted Windows,'' \emph{Proceedings of the IEEE/CVF International Conference on Computer Vision (ICCV)}, Montreal, QC, Canada, Oct.~11--17, 2021, pp.~10012--10022.
+
+\bibitem{goodfellow2016dl}
+I.~Goodfellow, Y.~Bengio, and A.~Courville, \emph{Deep Learning}, 1st~ed., MIT Press, Cambridge, MA, USA, 2016.
+
+\end{thebibliography}
+
+% =========================================================================
+% PHU LUC (Khong tinh vao gioi han 4-6 trang doi)
+% Lam nhom (1.0 diem) + Link code & noi dung hien thuc code (1.0 diem)
+% =========================================================================
+\clearpage
+\onecolumn
+\appendices
+
+\section{Bảng phân công công việc nhóm}
+
+Bảng~\ref{tab:teamwork} trình bày phân công nhiệm vụ kỹ thuật (theo kế hoạch ước tính 39 ngày công của nhóm), sản phẩm bàn giao và nội dung từng mục báo cáo do mỗi thành viên phụ trách.
+
+\begin{table}[h!]
+\centering
+\caption{Bảng liệt kê phân công công việc kỹ thuật và phụ trách viết báo cáo của 6 thành viên trong nhóm}
+\label{tab:teamwork}
+\footnotesize
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}
+  c
+  >{\raggedright\arraybackslash}p{2.65cm}
+  c
+  >{\raggedright\arraybackslash}p{5.55cm}
+  >{\raggedright\arraybackslash}p{4.35cm}
+  c@{}}
+\toprule
+\textbf{STT} & \textbf{Họ và tên} & \textbf{MSSV} & \textbf{Nhiệm vụ kỹ thuật trong đồ án} & \textbf{Nội dung phụ trách trong báo cáo} & \textbf{Tỷ lệ} \\
+\midrule
+1 & Đinh Văn Son & \texttt{23130277} & Khám phá 6.000 ảnh BRISC 2025, kiểm tra ảnh lỗi (\texttt{errors.csv}), lọc 170 ảnh trùng bằng MD5 \& pHash (\texttt{duplicates.csv}), thống kê ảnh (\texttt{image\_stats.csv}), tạo \texttt{split.csv} và xây dựng chuẩn chỉ số đánh giá. & Mục~IV-A (Mô tả dữ liệu, EDA, làm sạch và chia tập), Bảng~\ref{tab:dataset} và Hình~\ref{fig:class_dist}. & 15\% \\
+2 & Lâm Minh Trí & \texttt{22130296} & Thiết kế pipeline tiền xử lý dùng chung (\texttt{dataset.py}, \texttt{transforms.py}, \texttt{class\_weights.py}) và khung huấn luyện thống nhất (\texttt{config.py}, \texttt{models.py}, \texttt{train.py}, \texttt{check\_pipeline.py}, \texttt{smoke\_test.py}); tổng hợp báo cáo \& slide. & Mục~III (Phát biểu bài toán, Thuật toán, công thức toán học, Hình~\ref{fig:pipeline}) và tổng hợp báo cáo. & 19\% \\
+3 & Nguyễn Văn Phúc & \texttt{23130247} & Huấn luyện và đánh giá \textbf{ResNet50} (Pretrained ImageNet và From Scratch đủ 60 epoch trên Tesla T4), chạy đối chứng rò rỉ dữ liệu và phân tích lỗi. & Mục~II (Công trình liên quan nhóm CNN) và phân tích ResNet50 trong Mục~IV-B. & 13\% \\
+4 & Nguyễn Nhã Trân & \texttt{23130343} & Huấn luyện và đánh giá \textbf{EfficientNetB0} (Pretrained và From Scratch 60 epoch), đánh giá hiệu quả kích thước tham số (4,01M) và tốc độ suy luận. & Mục~II (Bảng~\ref{tab:related_works}) và phân tích EfficientNetB0 \& hiệu năng trong Mục~IV-B. & 13\% \\
+5 & Lâm Hữu Lợi & \texttt{23130176} & Huấn luyện và tối ưu \textbf{Swin Transformer} (\texttt{swin\_tiny}, AdamW, Cosine warmup, AMP; Pretrained và From Scratch), so sánh Vision Transformer vs. CNN. & Mục~II (nhóm Transformer), phân tích Hình~\ref{fig:learning_curves} và Hình~\ref{fig:cm}. & 19\% \\
+6 & Quách Hồng Nhân & \texttt{23130216} & Xây dựng hệ thống \emph{NeuroScan MRI} (Streamlit 4 tab, FastAPI, Web Studio), tích hợp 3 mô hình thật, kiểm thử tự động \& parity check (\texttt{verify\_pipeline.py}), đóng gói launcher và quản trị kho GitHub. & Tóm tắt, Mục~I (Giới thiệu), Mục~V (Kết luận), Phụ lục~B và hoàn thiện LaTeX IEEE. & 21\% \\
+\midrule
+\multicolumn{5}{r}{\textbf{Tổng cộng (39 ngày công ước tính)}} & \textbf{100\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Liên kết mã nguồn, nội dung hiện thực và ảnh mẫu MRI}
+
+Toàn bộ mã nguồn huấn luyện, dữ liệu báo cáo phi trọng số (JSON, CSV, nhật ký huấn luyện), tập lệnh kiểm thử và ứng dụng minh họa được lưu trữ công khai tại: \url{https://github.com/nhanQuachHong/neuroscan-mri}. Hình~\ref{fig:mri_samples} minh họa 4 lát cắt MRI thực từ tập Test sạch của BRISC 2025 đại diện cho đủ 4 lớp và cả 3 mặt phẳng giải phẫu, và Bảng~\ref{tab:codebase} mô tả chi tiết cấu trúc mã nguồn trong kho lưu trữ.
+
+\begin{figure}[h!]
+\centering
+\mrisample{figures/mri_glioma.jpg}{(a) \textbf{Glioma} (Axial, $512{\times}512$, RGB)\\\texttt{test\_00001\_gl\_ax\_t1}}\hfill
+\mrisample{figures/mri_meningioma.jpg}{(b) \textbf{Meningioma} (Sagittal, $234{\times}216$)\\\texttt{test\_00487\_me\_sa\_t1} (ca khó)}\hfill
+\mrisample{figures/mri_no_tumor.jpg}{(c) \textbf{No Tumor} (Coronal, $216{\times}369$)\\\texttt{test\_00659\_no\_co\_t1}}\hfill
+\mrisample{figures/mri_pituitary.jpg}{(d) \textbf{Pituitary} (Sagittal, $512{\times}512$, L)\\\texttt{test\_01000\_pi\_sa\_t1}}
+\caption{Bốn ảnh mẫu thực tế trích từ tập Test BRISC 2025 minh họa sự đa dạng về mặt phẳng giải phẫu (Axial, Sagittal, Coronal), tỷ lệ khung hình và độ tương phản. Ảnh (b) là ca ví dụ ở Mục~III-B3 mà Swin-Tiny (100,00\%) và EfficientNetB0 (92,55\%) nhận đúng u màng não sát đỉnh sọ trong khi ResNet50 dự đoán nhầm là \emph{No Tumor} (86,64\%).}
+\label{fig:mri_samples}
+\end{figure}
+
+\begin{table}[h!]
+\centering
+\caption{Cấu trúc mã nguồn và nội dung hiện thực trong kho lưu trữ \texttt{neuroscan-mri}}
+\label{tab:codebase}
+\footnotesize
+\renewcommand{\arraystretch}{1.18}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}
+  >{\raggedright\arraybackslash}p{3.9cm}
+  >{\raggedright\arraybackslash}p{5.2cm}
+  >{\raggedright\arraybackslash}p{7.7cm}@{}}
+\toprule
+\textbf{Thư mục / Tệp} & \textbf{Thành phần chính} & \textbf{Chức năng hiện thực} \\
+\midrule
+\texttt{training/mri\_pipeline/} & \texttt{config.py}, \texttt{transforms.py}, \texttt{dataset.py}, \texttt{class\_weights.py}, \texttt{models.py}, \texttt{train.py}, \texttt{check\_pipeline.py}, \texttt{smoke\_test.py} & Pipeline tiền xử lý thống nhất (RGB, $224{\times}224$, chuẩn hóa ImageNet, augmentation bảo toàn giải phẫu), tính Class Weight chỉ trên Train, huấn luyện 2 giai đoạn (freeze 3 epoch + fine-tune Cosine/AMP/Early Stopping) và xuất metrics, history, test predictions. \\
+\texttt{training/notebooks/} & \nolinkurl{Resnet50_MRI_pipeline_colab.ipynb} & Notebook huấn luyện trên Google Colab gắn GPU Tesla T4, tải dữ liệu BRISC 2025 qua \texttt{kagglehub}. \\
+\texttt{reports/} & \texttt{data\_split/}, \texttt{pretrained/}, \texttt{from\_scratch/}, \texttt{verification/} & Lưu đầy đủ kết quả EDA (\texttt{split.csv}, \texttt{duplicates.csv}, \texttt{image\_stats.csv}), metrics/history/log của 6 thực nghiệm (3 Pretrained + 3 From Scratch) và báo cáo đối chiếu parity (\nolinkurl{real_mri_samples_parity.json}). \\
+\texttt{src/} \& \texttt{streamlit\_app.py} & \texttt{app.py}, \texttt{torch\_backend.py}, \texttt{server.py}, \texttt{web/index.html}, \texttt{web/integration.js}, \texttt{streamlit\_app.py} & Lõi suy luận thống nhất PyTorch/\texttt{timm}/ONNX; ứng dụng Streamlit 4 tab trực quan và NeuroScan Web Studio kết nối 6 REST API FastAPI (\texttt{/api/models}, \texttt{/api/predict/\{id\}}, \texttt{/api/compare}, \texttt{/api/metrics}, \texttt{/api/preview/\{id\}}). \\
+\texttt{models/} & \texttt{resnet50/}, \texttt{efficientnet\_b0/}, \texttt{swin/}, \texttt{templates/} & Tệp cấu hình \texttt{model\_config.json} và \texttt{metrics.json} chuẩn hóa (trọng số \texttt{.pth} cài cục bộ, loại khỏi Git qua \texttt{.gitignore}). \\
+\texttt{scripts/} \& \texttt{tests/} & \texttt{verify\_pipeline.py}, \texttt{test\_api.py}, \texttt{test\_pytorch.py} & Kiểm thử đơn vị API và đối chiếu độ tương khớp xác suất giữa ứng dụng CPU và tệp CSV xuất từ GPU Tesla T4. \\
+\texttt{launchers/} & \texttt{Mo\_NeuroScan.command}, \texttt{Mo\_Streamlit.command}, \texttt{.bat} & Trình khởi chạy nhanh một chạm cho cả macOS và Windows. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Lệnh tái lập huấn luyện và khởi chạy ứng dụng}
+{\footnotesize
+\begin{verbatim}
+# Huan luyen mo hinh (resnet50 | efficientnet_b0 | swin_tiny)
+python training/mri_pipeline/train.py --model swin_tiny \
+  --split-csv reports/data_split/split.csv --data-root /path/to/brisc2025 --out-dir outputs
+
+# Khoi chay ung dung demo cuc bo (Streamlit cong 8501 / FastAPI Web Studio cong 8002)
+python -m streamlit run streamlit_app.py
+python -m uvicorn src.server:api --host 127.0.0.1 --port 8002
+\end{verbatim}
+}
+
+\end{document}

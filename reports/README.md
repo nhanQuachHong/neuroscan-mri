@@ -29,8 +29,8 @@ Toàn bộ 3 mô hình cũng được chạy đối chứng không dùng trọng
 | Mô hình | Thư mục báo cáo | Best / Tổng epoch | Test Accuracy | Precision Macro | Recall Macro | F1 Macro | Tham số | Train (phút) | Latency (batch=1, T4) |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | **EfficientNetB0 (from scratch)** | `from_scratch/efficientnet_b0/` | 46 / 56 | 95,23% | 93,91% | 95,86% | 94,59% | 4,01M | 31,2 | 11,84 ms |
-| **ResNet50 (from scratch)** | `from_scratch/resnet50/` | 15 / 15 | 90,05% | 88,79% | 91,34% | 89,44% | 23,52M | 9,0 | 5,84 ms |
+| **ResNet50 (from scratch)** | `from_scratch/resnet50/` | 53 / 60 | 95,13% | 94,38% | 95,82% | 94,96% | 23,52M | 35,8 | 5,89 ms |
 | **Swin-Tiny (from scratch)** | `from_scratch/swin_tiny/` | 4 / 14 | 70,46% | 71,63% | 72,31% | 71,20% | 27,52M | 9,4 | 12,99 ms |
 
 > [!NOTE]
-> So sánh hai bảng cho thấy rõ vai trò của **Transfer Learning (Pretrained ImageNet)** trên tập dữ liệu y khoa quy mô vừa (~4.118 ảnh train): cả 3 mô hình đều tăng mạnh độ chính xác và hội tụ nhanh hơn; đặc biệt **Swin Transformer** tăng từ **70,46%** lên **97,56%** (+27,10 điểm phần trăm) do kiến trúc Transformer cần đặc trưng tiền huấn luyện để bù đắp việc thiếu inductive bias của CNN trên tập dữ liệu nhỏ.
+> So sánh hai bảng trên cùng ngân sách 60 epoch (From Scratch) cho thấy rõ vai trò của **Transfer Learning (Pretrained ImageNet)** trên tập dữ liệu y khoa quy mô vừa (~4.118 ảnh train): hai mô hình CNN đều hội tụ nhanh hơn rõ rệt (ResNet50 nhanh gấp 5,1 lần từ 35,8 xuống 7,0 phút; EfficientNetB0 nhanh gấp 2,2 lần và tăng +1,83% Accuracy); đặc biệt **Swin Transformer** tăng từ **70,46%** lên **97,56%** (+27,10 điểm phần trăm) do kiến trúc Transformer cần đặc trưng tiền huấn luyện để bù đắp việc thiếu inductive bias của CNN trên tập dữ liệu nhỏ.

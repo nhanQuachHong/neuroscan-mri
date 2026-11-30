@@ -52,7 +52,7 @@ Cả 3 mô hình đều sử dụng trọng số pretrained ImageNet (đóng bă
 | --- | :---: | :---: | :---: |
 | **Swin Transformer** | **97,56%** / **97,24%** | 70,46% / 71,20% | **+27,10%** |
 | **EfficientNetB0** | **97,06%** / **96,72%** | 95,23% / 94,59% | +1,83% |
-| **ResNet50** | **95,43%** / **94,65%** | 90,05% / 89,44% | +5,38% |
+| **ResNet50** | **95,43%** / 94,65% | 95,13% / **94,96%** (60 ep, 35,8 phút) | +0,30% (nhanh gấp 5,1×) |
 
 > **Nhận xét chính:**
 > - **Swin Transformer** đạt hiệu suất phân loại cao nhất (**97,56% Accuracy / 97,24% Macro F1**) khi áp dụng Transfer Learning, đồng thời thể hiện sự phụ thuộc lớn nhất vào trọng số pretrained trên tập dữ liệu y khoa quy mô vừa.
@@ -87,6 +87,7 @@ Dự án cung cấp hai giao diện chạy trên cùng lõi suy luận PyTorch/O
 
 ```text
 neuroscan-mri/
+├── docs/                      # Báo cáo khoa học LaTeX chuẩn IEEE (report_ieee/)
 ├── launchers/                 # Trình khởi chạy nhanh macOS (.command) & Windows (.bat)
 ├── models/                    # Cấu hình, metrics & templates/ cho 3 mô hình (.pth cài cục bộ)
 ├── reports/                   # Kết quả đánh giá (pretrained/, from_scratch/, data_split/, verification/)
